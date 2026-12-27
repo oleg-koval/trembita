@@ -1,8 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { HTTP_OK, createTrembita, isOptionsObject } from '../src/index.js';
+import {
+  HTTP_OK,
+  createRetryingFetch,
+  createTrembita,
+  isOptionsObject
+} from '../src/index.js';
 import type { TrembitaFetchOptions } from '../src/trembita.js';
 
 const dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -1224,5 +1229,37 @@ describe('createTrembita', () => {
     });
     const [, putInit] = getFetchMockArgs(fetchImpl);
     expect(putInit?.body).toBe('plain');
+  });
+});
+
+describe('createTrembita with a retrying fetchImpl', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('returns timeout during backoff without another attempt', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn(() => Promise.reject(new Error('network')));
+    const created = createTrembita({
+      endpoint: 'https://example.com/api',
+      timeoutMs: 50,
+      fetchImpl: createRetryingFetch(fetchImpl, {
+        maxAttempts: 3,
+        baseDelayMs: 1000,
+        jitter: false
+      })
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) {
+      return;
+    }
+    const pending = created.value.request({ path: '/slow' });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await pending).toEqual({
+      ok: false,
+      error: { kind: 'timeout', timeoutMs: 50 }
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
