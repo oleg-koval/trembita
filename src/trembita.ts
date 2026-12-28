@@ -5,6 +5,10 @@ import type {
   TrembitaSendError
 } from './errors.js';
 import { err, ok, type Result } from './result.js';
+import {
+  createRetryingFetch,
+  type RetryFetchOptions
+} from './retryingFetch.js';
 import { appendQuery, joinEndpointPath } from './url.js';
 import type { CircuitBreakerOptions, Logger } from './validate.js';
 import { validateInitOptions } from './validate.js';
@@ -29,6 +33,8 @@ export type TrembitaFetchOptions = Readonly<{
   expectedCodes?: readonly number[];
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Retry this call only; `timeoutMs` covers all attempts and backoff. */
+  retry?: RetryFetchOptions;
 }>;
 
 export type TrembitaClient = Readonly<{
@@ -270,7 +276,12 @@ const makeSend =
       headers: sanitizeHeaders(init.headers)
     });
     try {
-      const response = await fetchImpl(fullUrl, init);
+      // Wrapped inside the call so the circuit breaker only sees the last attempt.
+      const send =
+        options.retry === undefined
+          ? fetchImpl
+          : createRetryingFetch(fetchImpl, options.retry);
+      const response = await send(fullUrl, init);
       const text = await response.text();
       const bodyResult = parseResponseBody(
         text,

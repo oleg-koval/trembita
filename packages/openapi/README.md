@@ -159,6 +159,34 @@ const user = created.ok
   : created;
 ```
 
+### Retry per operation
+
+Retry is opt-in: only operations whose policy sets `retry` are retried. There is
+no client-wide default and no per-request override. It needs `trembita` 2.4.0 or
+later.
+
+```typescript
+const created = createOpenapiClient<paths>({
+  endpoint: 'https://api.example.com',
+  policies: {
+    [getUser]: {
+      timeoutMs: 2000,
+      retry: { maxAttempts: 3, baseDelayMs: 100 }
+    }
+  }
+});
+```
+
+- `timeoutMs` bounds the whole call, including every attempt and backoff delay.
+  A caller `signal` abort also ends a pending backoff.
+- By default, `fetch` errors and statuses 429, 502, 503 and 504 are retried.
+  When attempts run out, the last outcome is returned as usual (for example
+  `unexpected_status`).
+- Retrying a `POST` or other non-idempotent operation may repeat its side
+  effects. Add `retry` there only if the downstream API deduplicates requests.
+- The circuit breaker sees one outcome per call, not one per attempt, and its
+  state is shared by all operations of the client.
+
 See [docs/contract-boundary-client.md](../../docs/contract-boundary-client.md)
 for the design notes,
 [framework examples](../../docs/contract-boundary-framework-examples.md), and
@@ -262,6 +290,6 @@ runs a second **`@semantic-release/npm`** step with
 may fall back to **`NPM_TOKEN`** and return **EOTP** if your npm account uses
 2FA. Details: [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-**Peer dependency:** consumers should install **`trembita` ^2** next to
+**Peer dependency:** consumers should install **`trembita` ^2.4.0** next to
 **`@trembita/openapi`** (`peerDependencies` in published manifest; this repo
 uses **`file:../..`** under **`devDependencies`** for workspace development).
