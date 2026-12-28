@@ -33,8 +33,8 @@ no truthiness check on an `error` field that might be empty.
 
 `createOpenapiClient<paths>()` turns an `openapi-typescript` `paths` type into a
 small backend boundary client. It expands path params, applies per-operation
-policy, checks the expected status, and optionally validates successful response
-bodies with Standard Schema.
+policy, checks the expected status, and optionally validates response bodies
+with Standard Schema.
 
 ```typescript
 import type { paths } from './fixtures/mini-api.paths.js';
@@ -75,6 +75,39 @@ if (!user.ok) {
   );
 }
 ```
+
+### Typed error bodies
+
+`unexpected_status` keeps the raw `body`. When `responseSchemas` has a schema
+for the actual status (exact key first, then `default`), the body is validated
+too:
+
+- success adds `validatedBody: { status, value }`, where `status` is the number
+  for an exact key or `'default'` for the `default` key;
+- failure adds `bodyIssues`; the kind stays `unexpected_status`;
+- without a matching schema neither property is present.
+
+```typescript
+const user = await created.value.GET('/users/{userId}', {
+  params: { userId: 'alice' }
+});
+
+if (!user.ok && user.error.kind === 'unexpected_status') {
+  const { validatedBody, bodyIssues, body } = user.error;
+  if (validatedBody?.status === 404) {
+    // value is typed as the documented 404 JSON body
+    console.warn('not found', validatedBody.value);
+  } else if (bodyIssues) {
+    console.error('error body does not match its schema', bodyIssues, body);
+  } else {
+    console.error('unexpected status', user.error.statusCode, body);
+  }
+}
+```
+
+A `default` schema also validates unexpected statuses that have no exact schema,
+and each such validation emits a validation event. Declare `default` in the
+OpenAPI operation as well, so that `status === 'default'` is part of the type.
 
 For small API clients, skip policies and schemas at first:
 

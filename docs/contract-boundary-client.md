@@ -83,6 +83,25 @@ if (!user.ok) {
 }
 ```
 
+## Error bodies
+
+A schema keyed by a non-2xx status (or `default`) validates the body of an
+`unexpected_status` error. Branch on the status of the validated body to get the
+documented type:
+
+```ts
+if (!user.ok && user.error.kind === 'unexpected_status') {
+  if (user.error.validatedBody?.status === 404) {
+    // user.error.validatedBody.value is the documented 404 JSON body
+  } else if (user.error.bodyIssues) {
+    // the downstream error body drifted from its schema; `body` is still raw
+  }
+}
+```
+
+A `default` schema now also validates unexpected statuses that have no exact
+schema, and emits a validation event for them.
+
 ## Backend consumer path
 
 Start minimal: create a client with only `endpoint`, call a typed path, and
@@ -121,6 +140,5 @@ validation, and policy colocated with the operation.
 ## Follow-up ideas
 
 - Response header typing for generated `responses[status].headers`.
-- Typed error response bodies for non-2xx statuses.
 - Codegen helper that emits policy/schema keys from an OpenAPI document.
 - Optional operation metrics hooks built from the same policy keys.
