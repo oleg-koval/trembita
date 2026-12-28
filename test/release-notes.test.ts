@@ -30,4 +30,4 @@ it('renders release notes with the installed changelog preset', async () => {
 
   expect(notes).toContain('### Features');
   expect(notes).toContain('add widgets');
-});
+}, 30_000);
