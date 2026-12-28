@@ -162,7 +162,7 @@ const user = created.ok
 ### Retry per operation
 
 Retry is opt-in: only operations whose policy sets `retry` are retried. There is
-no client-wide default and no per-request override. It needs `trembita` 2.4.0 or
+no client-wide default and no per-request override. It needs `trembita` 2.5.0 or
 later.
 
 ```typescript
@@ -290,6 +290,6 @@ runs a second **`@semantic-release/npm`** step with
 may fall back to **`NPM_TOKEN`** and return **EOTP** if your npm account uses
 2FA. Details: [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-**Peer dependency:** consumers should install **`trembita` ^2.4.0** next to
+**Peer dependency:** consumers should install **`trembita` ^2.5.0** next to
 **`@trembita/openapi`** (`peerDependencies` in published manifest; this repo
 uses **`file:../..`** under **`devDependencies`** for workspace development).
