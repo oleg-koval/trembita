@@ -64,8 +64,8 @@ automated semver releases.
   errors, ESM-first, Node `engines` jump).
 - **Compatibility note for consumers**: document **migration checklist** in
   README + CHANGELOG: replace `new Trembita(opts)` with
-  `**createTrembita(opts)`**, replace `**catch
-  (UnexpectedStatusCodeError)`**with`**result` narrowing**
+  `**createTrembita(opts)`**, replace
+  `**catch (UnexpectedStatusCodeError)`**with`**result` narrowing**
   (`if (!result.ok) { ... }`or`match`), replace `**require('trembita')`** with
   `**import`\*\* (or wait for dual-publish phase if adopted).
 - **Message strings** for failures are **not** a stability guarantee unless
@@ -141,8 +141,8 @@ SPEC.md
 - **FP-first**: `**const`**, **pure** helpers, **immutable options types
   (`readonly`).
 - **Operational errors** — `**Result<Success, FailureUnion>`** for HTTP layer;
-  reserve
-  `**throw`** for **programmer bugs / assert-level invariants if used at all (prefer total functions + `Result`).
+  reserve `**throw`** for **programmer bugs / assert-level invariants if used at
+  all (prefer total functions + `Result`).
 - **No `any`**; `**unknown**` at JSON boundaries.
 - **Imports**: static, top of file.
 

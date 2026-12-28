@@ -17,14 +17,7 @@ import {
 import { expandOpenapiPath, type ExpandPathError } from './expandPath.js';
 
 type OpenapiMethod =
-  | 'get'
-  | 'put'
-  | 'post'
-  | 'delete'
-  | 'options'
-  | 'head'
-  | 'patch'
-  | 'trace';
+  'get' | 'put' | 'post' | 'delete' | 'options' | 'head' | 'patch' | 'trace';
 
 type PublicMethod = Uppercase<OpenapiMethod>;
 
@@ -335,8 +328,7 @@ export function openapiResponseSchemaKey<
   M extends PublicMethod,
   Path extends PathsForMethod<Paths, M> = PathsForMethod<Paths, M>,
   Status extends KnownStatus<Operation<Paths, M, Path>> | 'default' =
-    | KnownStatus<Operation<Paths, M, Path>>
-    | 'default'
+    KnownStatus<Operation<Paths, M, Path>> | 'default'
 >(method: M, path: Path, status: Status): `${M} ${Path} ${Status}`;
 export function openapiResponseSchemaKey(
   method: string,

@@ -137,8 +137,8 @@ describe('npm-release.yml workflow', () => {
       expect(workflowContent).toContain('runs-on: ubuntu-latest');
     });
 
-    it('uses actions/checkout@v4', () => {
-      expect(workflowContent).toContain('uses: actions/checkout@v4');
+    it('uses actions/checkout@v7', () => {
+      expect(workflowContent).toContain('uses: actions/checkout@v7');
     });
 
     it('checkout sets fetch-depth to 0 (full history for semantic-release)', () => {
@@ -149,8 +149,8 @@ describe('npm-release.yml workflow', () => {
       expect(workflowContent).toContain('persist-credentials: false');
     });
 
-    it('uses actions/setup-node@v4', () => {
-      expect(workflowContent).toContain('uses: actions/setup-node@v4');
+    it('uses actions/setup-node@v7', () => {
+      expect(workflowContent).toContain('uses: actions/setup-node@v7');
     });
 
     it('enables npm cache', () => {
