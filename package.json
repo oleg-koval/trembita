@@ -62,6 +62,7 @@
     "test:watch": "vitest",
     "docs": "typedoc",
     "spike:openapi": "npm run build && npm run spike:bundle --workspace=@trembita/openapi",
+    "audit:check": "node scripts/check-audit.mjs",
     "check:openapi-fetch-types": "node scripts/check-openapi-fetch-types.mjs",
     "verify:openapi-dogfood": "cd examples/openapi-dogfood && npm install && node main.mjs",
     "verify:packed-consumer": "node scripts/verify-packed-consumer.mjs",

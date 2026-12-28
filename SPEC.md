@@ -25,8 +25,9 @@
    `**unknown\*\*` until caller narrows.
 3. **Coverage** — **100%** on published `src/`** with **no ignore** unless you
    approve a **documented exception.
-4. **Security** — `**npm audit` in CI; no deprecated HTTP client; minimal attack
-   surface (stdlib-first).
+4. **Security** — `npm run audit:check` in CI (`npm audit` minus documented
+   exceptions); no deprecated HTTP client; minimal attack surface
+   (stdlib-first).
 
 ---
 
