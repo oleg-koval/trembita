@@ -1,23 +1,17 @@
 # @trembita/openapi
 
-Workspace spike: **OpenAPI path expansion** plus re-exports of trembita helpers
-that pair well with **`openapi-typescript`** `paths` types.
+A typed client for calling third-party APIs from your backend, built on
+[`trembita`](https://github.com/oleg-koval/trembita#readme) and the `paths`
+types that `openapi-typescript` generates from an OpenAPI document. You can set
+the timeout, retries and expected status for each operation, and validate
+responses at runtime with any Standard Schema validator. Failures are returned
+as typed values, not thrown.
 
-## Verification — `openapi-fetch` (2026-02 upstream types)
+```shell
+npm install trembita @trembita/openapi
+```
 
-`openapi-fetch` models responses as a union of
-`{ data; error?: never } | { data?: never; error }` (see
-[`packages/openapi-fetch/src/index.d.ts`](https://github.com/openapi-ts/openapi-typescript/blob/main/packages/openapi-fetch/src/index.d.ts)
-— `FetchResponse`).
-
-There is **no** `responseOk` discriminant in that union. GitHub issue
-[#2071](https://github.com/openapi-ts/openapi-typescript/issues/2071) (empty
-error body + `if (error)` footgun) was **closed without** adding a boolean
-discriminant; maintainers prefer fixing schemas/endpoints for empty payloads.
-
-**Positioning for trembita:** every HTTP outcome from `createTrembita` /
-`request` is an explicit **`Result`** with **`ok`** + tagged **`error.kind`** —
-no truthiness check on an `error` field that might be empty.
+Start with the [client example](#contract-boundary-client).
 
 ## API
 
@@ -191,6 +185,24 @@ See [docs/contract-boundary-client.md](../../docs/contract-boundary-client.md)
 for the design notes,
 [framework examples](../../docs/contract-boundary-framework-examples.md), and
 [validation performance guidance](../../docs/contract-boundary-validation-performance.md).
+
+## Compared with `openapi-fetch`
+
+Checked against the upstream types in February 2026.
+
+`openapi-fetch` models responses as a union of
+`{ data; error?: never } | { data?: never; error }` (see
+[`packages/openapi-fetch/src/index.d.ts`](https://github.com/openapi-ts/openapi-typescript/blob/main/packages/openapi-fetch/src/index.d.ts)
+— `FetchResponse`).
+
+There is **no** `responseOk` discriminant in that union. GitHub issue
+[#2071](https://github.com/openapi-ts/openapi-typescript/issues/2071) (empty
+error body + `if (error)` footgun) was **closed without** adding a boolean
+discriminant; maintainers prefer fixing schemas/endpoints for empty payloads.
+
+**Positioning for trembita:** every HTTP outcome from `createTrembita` /
+`request` is an explicit **`Result`** with **`ok`** + tagged **`error.kind`** —
+no truthiness check on an `error` field that might be empty.
 
 ## Real `paths` fixture + DX
 
