@@ -6,6 +6,7 @@ import {
   type CircuitBreakerOptions,
   type Logger,
   type Result,
+  type RetryFetchOptions,
   type StandardSchemaIssue,
   type StandardSchemaV1,
   type TrembitaInitError,
@@ -155,6 +156,7 @@ export type OpenapiOperationPolicy = Readonly<{
   expectedStatus?: number;
   timeoutMs?: number;
   headers?: Readonly<Record<string, string>>;
+  retry?: RetryFetchOptions;
 }>;
 
 export type OpenapiPolicyMap<Paths extends PathRecord> = Readonly<
@@ -383,6 +385,7 @@ export const createOpenapiClient = <Paths extends PathRecord>(
       ...(headers === undefined ? {} : { headers }),
       ...('body' in requestOptions ? { body: requestOptions.body } : {}),
       expectedCodes: [expectedStatus],
+      ...(policy?.retry === undefined ? {} : { retry: policy.retry }),
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       ...(requestOptions.signal === undefined
         ? {}
