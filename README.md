@@ -83,8 +83,8 @@ error flow, feature matrix, integration patterns.
 
 ### 🤔 Right Tool for You? (10 minutes)
 
-**[DECISION_GUIDE.md](./DECISION_GUIDE.md)** — Compare with Axios/Got/Fetch,
-scenario-based recommendations, migration guides.
+**[DECISION_GUIDE.md](./DECISION_GUIDE.md)** — When trembita fits, when native
+fetch or another client is better, and core versus `@trembita/openapi`.
 
 ### 💡 Real-World Examples (varies)
 
@@ -205,6 +205,10 @@ The add-on package re-exports **`validateStandardSchema`**,
 **`openapi-fetch`** positioning:
 [packages/openapi/README.md](packages/openapi/README.md).
 
+For a runnable consumer of both packages, with generated types and every error
+branch, see
+[examples/openapi-integration](examples/openapi-integration/README.md).
+
 ### Testing with injected fetch
 
 Pass a mock `fetchImpl` to test your integration layer without touching the
@@ -286,16 +290,42 @@ Returns `Result<TrembitaClient, TrembitaInitError>`.
 
 ### Logging contract
 
-- Logging is opt-in: no logger means no internal logs.
-- When `log` is provided, trembita emits lifecycle events:
-  - `request:start` (debug): endpoint, path, method, sanitized headers
-  - `request:success` (info): endpoint, path, statusCode, durationMs
-  - `request:unexpected_status` (warn): endpoint, path, statusCode,
-    expectedCodes
-  - `request:fetch_failed` / `request:invalid_json` (error): endpoint, path,
-    error kind
-- Sensitive request headers are redacted in logs (`authorization`, `cookie`,
-  `set-cookie`, `x-api-key`, `proxy-authorization`).
+Logging is opt-in: without `log`, trembita writes nothing to the console. With
+it, each event calls the method for its level as `method(event, details)`:
+
+| Event                       | Level   | Fields in `details`                                         |
+| --------------------------- | ------- | ----------------------------------------------------------- |
+| `request:start`             | `debug` | `endpoint`, `path`, `method`, `headers`                     |
+| `request:success`           | `info`  | `endpoint`, `path`, `statusCode`, `durationMs`              |
+| `request:unexpected_status` | `warn`  | `endpoint`, `path`, `statusCode`, `expectedCodes`           |
+| `request:circuit_open`      | `warn`  | `endpoint`, `path`, `retryAfterMs`                          |
+| `request:fetch_failed`      | `error` | `endpoint`, `path`, `durationMs`, `errorKind`               |
+| `request:invalid_json`      | `error` | `endpoint`, `path`, `statusCode`, `durationMs`, `errorKind` |
+| `request:timeout`           | `error` | `endpoint`, `path`, `durationMs`, `timeoutMs`               |
+
+- `request:success` means a response was received and parsed, whatever its
+  status. It also fires before `request:unexpected_status`.
+- `request:unexpected_status` comes from `request()` only, not `client()`.
+- `request:circuit_open` means nothing was sent, so there is no `request:start`.
+- Invalid request options (a missing or non-string `path`) emit no event.
+- Request and response bodies are never logged, and neither is the `query` /
+  `qs` option. `path` is logged as you pass it, so keep secrets out of it.
+- These request headers are logged as `[REDACTED]`: `authorization`, `cookie`,
+  `set-cookie`, `x-api-key`, `proxy-authorization`. All others are logged as is.
+- A logger method that throws is ignored and does not change the `Result`.
+  Methods are called without `this`, so wrap any that depend on it.
+
+```typescript
+import { createTrembita } from 'trembita';
+
+const api = createTrembita({
+  endpoint: 'https://api.example.com/v1',
+  log: {
+    warn: (event, details) => console.warn(event, details),
+    error: (event, details) => console.error(event, details)
+  }
+});
+```
 
 ### `request(options)`
 
@@ -357,6 +387,24 @@ These ship from **`trembita`** and are also re-exported from
 | `expectedCodes` | `number[]`                    | `[200, 201]`             |
 | `timeoutMs`     | `number`                      | init `timeoutMs`         |
 | `signal`        | `AbortSignal`                 | —                        |
+| `retry`         | `RetryFetchOptions`           | — (single attempt)       |
+
+`retry` applies to that call only and takes the same options as
+`createRetryingFetch`:
+
+```typescript
+const result = await api.value.request({
+  path: '/items',
+  timeoutMs: 5_000,
+  retry: { maxAttempts: 3, baseDelayMs: 200 }
+});
+```
+
+`timeoutMs` bounds the whole call, including every attempt and backoff delay,
+and aborting `signal` ends a pending backoff. The circuit breaker counts one
+outcome per call, taken after the last attempt. Retrying a `POST` or another
+non-idempotent method can duplicate side effects. If `fetchImpl` is already
+wrapped with `createRetryingFetch`, `retry` multiplies the attempts.
 
 ## Requirements
 
@@ -384,7 +432,7 @@ This version line is a **breaking v2 migration** to the functional `Result` API.
 
 | Topic       | Action                                                                                                                                                                                                                                                                                                                                                    |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Install     | `npm install trembita @trembita/openapi` — **`trembita` is a peer dependency** (^2) of the OpenAPI package.                                                                                                                                                                                                                                               |
+| Install     | `npm install trembita @trembita/openapi` — **`trembita` is a peer dependency** (^2.5.0) of the OpenAPI package.                                                                                                                                                                                                                                           |
 | Path typing | Generate `paths` with **`openapi-typescript`**, keep templates aligned with `keyof paths`, expand with **`Result`**.                                                                                                                                                                                                                                      |
 | Publishing  | Same **semantic-release** run publishes **`trembita`** then **`@trembita/openapi`**. Use **Trusted Publishing** for **both** packages on npm (or an **Automation** granular token); see [CONTRIBUTING.md](CONTRIBUTING.md). If only `trembita` has OIDC and **`NPM_TOKEN`** is set, OpenAPI may fall back to token auth and fail with **EOTP** under 2FA. |
 

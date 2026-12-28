@@ -1,405 +1,165 @@
-# Decision Guide: Is Trembita Right for You?
-
-Helps you decide if trembita is the best HTTP client for your use case.
-
-## Quick Yes/No Decision Tree
-
-````text
-Start Here
-│
-├─ Building a TypeScript project? ─────────┐
-│  No                                       │ Yes
-│                                            ▼
-│                                    Using Node 20+?
-│                                    or browser bundler?
-│                                            │
-│  No ────────────────────────────────────┐  │ Yes
-│                                          │  │
-│                                          ▼  ▼
-│                                    Want type-safe
-│                                    error handling
-│                                    without exceptions?
-│                                            │
-│  No ────────────┐                        │ Yes
-│                 │                         │
-│                 ▼                         ▼
-│           Use something else ◄─────  ✅ TREMBITA
-│                                      (Perfect fit!)
-│
-└─────────────────────────────────────────────────┘
-```text
-
----
-
-## Feature Checklist
-
-### Must-Haves for Trembita
-
-- ✅ TypeScript project (any framework)
-- ✅ Consuming REST APIs
-- ✅ Node 20+ or browser with bundler
-- ✅ Okay with `Result<T, E>` pattern (no exceptions for normal failures)
-- ✅ Want zero dependencies
-
-### Nice-to-Haves (Trembita Has These)
-
-- ✅ Built-in retries with exponential backoff
-- ✅ Circuit breaker for resilience
-- ✅ Timeout management
-- ✅ Structured logging
-- ✅ W3C trace context (distributed tracing)
-- ✅ Standard Schema validation
-- ✅ Easy testing (inject fetch)
-
-### Reasons NOT to Use Trembita
-
-- ❌ Building a JavaScript (non-TypeScript) project
-- ❌ Need to support Node < 20
-- ❌ Consuming GraphQL APIs
-- ❌ Require class-based API
-- ❌ Want exceptions for HTTP errors
-- ❌ Need cookies/session handling built-in
-- ❌ Require file upload shortcuts
-
----
-
-## Comparison with Alternatives
-
-### vs. Axios
-
-| Aspect | Trembita | Axios |
-|--------|----------|-------|
-| **Dependencies** | 0 | 4 |
-| **Bundle size** | ~3KB | ~60KB |
-| **Error handling** | Result<T,E> | Exceptions |
-| **TypeScript** | First-class | After-thought |
-| **Retries** | Built-in | Via plugin |
-| **Circuit breaker** | Built-in | Via plugin |
-| **Learning curve** | Shallow | Moderate |
-| **Class API** | ❌ Functions | ✅ Classes |
-| **Built-in validation** | ✅ Standard Schema | ❌ Manual |
-| **Testing** | Inject fetch | Mock globals |
-
-**Choose Axios if:** You want a mature ecosystem or class-based API.
-**Choose Trembita if:** You want small, type-safe, zero-dependency.
-
-### vs. Node-Fetch
-
-| Aspect | Trembita | Node-fetch |
-|--------|----------|-----------|
-| **Dependencies** | 0 | 0 |
-| **What it is** | HTTP client | Fetch polyfill |
-| **Error handling** | Result<T,E> | Raw fetch |
-| **Retries** | ✅ Built-in | ❌ Manual |
-| **Circuit breaker** | ✅ Built-in | ❌ Manual |
-| **Logging** | ✅ Built-in | ❌ Manual |
-| **Learning curve** | Moderate | Shallow |
-| **Used for** | Consuming APIs | Polyfilling |
-
-**Choose Node-fetch if:** You just want a fetch polyfill.
-**Choose Trembita if:** You want a full HTTP client with batteries.
-
-### vs. Native Fetch
-
-| Aspect | Trembita | Native Fetch |
-|--------|----------|------------|
-| **Error handling** | Result<T,E> | Try/catch |
-| **Retries** | ✅ | Manual |
-| **Circuit breaker** | ✅ | Manual |
-| **Logging** | ✅ | Manual |
-| **Timeout** | ✅ | Manual |
-| **Bundle** | ~3KB | 0 |
-| **Learning curve** | Shallow | Shallow |
-
-**Choose Fetch if:** You want zero abstractions and minimal dependencies (rarely happens in production).
-**Choose Trembita if:** You want production-grade features without a heavy framework.
-
-### vs. Got (Node.js only)
-
-| Aspect | Trembita | Got |
-|--------|----------|-----|
-| **Dependencies** | 0 | 4+ |
-| **Bundle size** | ~3KB | ~60KB |
-| **Works in browser** | ✅ | ❌ |
-| **Error handling** | Result<T,E> | Exceptions |
-| **Retries** | Built-in | Built-in |
-| **Timeout** | Built-in | Built-in |
-| **Streams** | ❌ | ✅ (NodeJS) |
-
-**Choose Got if:** You need Node-only advanced features (streams).
-**Choose Trembita if:** You want isomorphic (Node + browser).
-
-### vs. OpenAPI-Fetch (OpenAPI-only)
-
-| Aspect | Trembita | OpenAPI-Fetch |
-|--------|----------|---|
-| **Type generation** | Manual | From OpenAPI spec |
-| **Path typing** | If using @trembita/openapi | ✅ Auto |
-| **Use case** | General REST | OpenAPI only |
-| **Error handling** | Result<T,E> | Try/catch |
-| **Retries** | Built-in | Manual |
-
-**Choose OpenAPI-Fetch if:** You have an OpenAPI spec and want auto-typed paths.
-**Choose Trembita if:** You want general REST + `@trembita/openapi` gives you OpenAPI typing.
-
----
-
-## Decision Matrix by Scenario
-
-### Scenario 1: SaaS Backend (Node.js)
-
-**Requirements:** Consuming multiple third-party APIs (Stripe, SendGrid, Slack)
-
-```text
-Trembita score: 9/10
-  ✅ Zero deps (no version conflicts)
-  ✅ Retries built-in (API flakiness)
-  ✅ Circuit breaker (dependent service resilience)
-  ✅ Structured logging (ops)
-  ✅ Type-safe (prevents bugs)
-  ⚠️  May not need browser support
-
-Alternatives:
-  - Axios: 7/10 (heavier, exceptions)
-  - Got: 8/10 (Node-only, similar feature set)
-  - Fetch: 6/10 (manual retry/circuit logic)
-```text
-
-### Scenario 2: Full-Stack Web App (Node + Browser)
-
-**Requirements:** Frontend + backend both make API calls
-
-```text
-Trembita score: 10/10
-  ✅ Works in both Node and browser
-  ✅ Same API for frontend and backend
-  ✅ Bundler-friendly (ESM)
-  ✅ Type-safe across full stack
-  ✅ Injectable fetch for testing
-
-Alternatives:
-  - Axios: 7/10 (frontend-heavy)
-  - Got: 0/10 (Node-only)
-  - Fetch: 6/10 (no shared utilities)
-  - OpenAPI-Fetch: 8/10 (if you have spec)
-```text
-
-### Scenario 3: Small Script (Node)
-
-**Requirements:** Quick script to call an API once
-
-```text
-Trembita score: 6/10
-  ✅ Lightweight
-  ✅ Zero deps
-  ⚠️  Overkill for one-off requests
-  ⚠️  Result pattern adds complexity
-
-Alternatives:
-  - Native fetch: 8/10 (simplest)
-  - Axios: 5/10 (overkill)
-  - Got: 7/10 (simpler setup)
-````
-
-### Scenario 4: GraphQL Frontend
-
-**Requirements:** Consuming a GraphQL API
-
-```
-Trembita score: 2/10
-  ❌ Built for REST, not GraphQL
-  ⚠️  Would need query builder
-
-Alternatives:
-  - Apollo Client: 10/10 (GraphQL-first)
-  - URQL: 9/10 (GraphQL-first)
-  - graphql-request: 8/10 (lightweight GraphQL)
-```
-
-### Scenario 5: Microservices (Resilience Focus)
-
-**Requirements:** Service-to-service calls with retries, circuit breaker
-
-```
-Trembita score: 10/10
-  ✅ Retries built-in
-  ✅ Circuit breaker built-in
-  ✅ Timeout management
-  ✅ Logging for ops
-  ✅ Lightweight
-  ✅ No version conflicts
-
-Alternatives:
-  - Got: 8/10 (Node-only)
-  - Axios: 6/10 (need extra plugins)
-  - Fetch: 5/10 (all manual)
-```
-
----
-
-## Migration Guide
-
-### From Axios
-
-```typescript
-// Before (Axios)
-try {
-  const response = await axios.get('https://api.example.com/users');
-  console.log(response.data);
-} catch (error) {
-  console.error(error.message);
-}
-
-// After (Trembita)
-const api = createTrembita({ endpoint: 'https://api.example.com' });
-if (!api.ok) throw api.error;
-
-const result = await api.value.request({ path: '/users' });
-if (result.ok) {
-  console.log(result.value);
-} else {
-  console.error(result.error.kind);
-}
-```
-
-### From Native Fetch
-
-```typescript
-// Before (Fetch)
-const response = await fetch('https://api.example.com/users');
-if (!response.ok) throw new Error(`HTTP ${response.status}`);
-const data = await response.json();
-
-// After (Trembita)
-const api = createTrembita({ endpoint: 'https://api.example.com' });
-if (!api.ok) throw api.error;
-
-const result = await api.value.request({ path: '/users' });
-if (!result.ok) throw new Error(result.error.kind);
-const data = result.value;
-```
-
-### From Got
-
-```typescript
-// Before (Got)
-const response = await got('https://api.example.com/users');
-const data = JSON.parse(response.body);
-
-// After (Trembita)
-const api = createTrembita({ endpoint: 'https://api.example.com' });
-if (!api.ok) throw api.error;
-
-const result = await api.value.request({ path: '/users' });
-const data = result.ok ? result.value : null;
-```
-
----
-
-## Red Flags (Don't Use Trembita If...)
-
-1. **You prefer exceptions for control flow**
-   - Trembita uses Result<T,E> pattern
-   - Not compatible with try/catch-first designs
-
-2. **You need GraphQL**
-   - Trembita is REST-only
-   - Use Apollo Client or graphql-request
-
-3. **You need Node < 20**
-   - Requires `fetch` and `URL` globals
-   - Minimum Node 20.10
-
-4. **You need class-based API**
-   - Trembita is functions-only
-   - Use Axios for class-based approach
-
-5. **You need file upload streams**
-   - Trembita doesn't have streaming helpers
-   - Use Got or native fetch for streams
-
-6. **You prefer imperative middleware**
-   - Trembita avoids middleware chains
-   - Use Axios or Got for middleware hooks
-
----
-
-## Green Lights (Perfect For Trembita)
-
-1. ✅ TypeScript project consuming REST APIs
-2. ✅ Want type-safe error handling
-3. ✅ Need both Node and browser (isomorphic)
-4. ✅ Prefer simple, functional API
-5. ✅ Want zero dependencies
-6. ✅ Building microservices or distributed systems
-7. ✅ Need built-in retries and resilience
-8. ✅ Like testing with inject-able dependencies
-9. ✅ Want small bundle size
-10. ✅ Dislike exception-based error handling
-
----
-
-## Still Not Sure?
-
-### Ask Yourself:
-
-1. **What language/framework?**  
-   → Not TypeScript? → Try Axios or Got  
-   → TypeScript? → Go to Q2
-
-2. **REST or GraphQL?**  
-   → GraphQL? → Use Apollo/URQL  
-   → REST? → Go to Q3
-
-3. **Node only or Node + Browser?**  
-   → Node only? → Got or Trembita (similar)  
-   → Both? → Trembita or Axios
-
-4. **How important is bundle size?**  
-   → Critical? → Trembita or Fetch  
-   → Doesn't matter? → Axios
-
-5. **Do you like `Result<T,E>` pattern?**  
-   → No? → Axios or Got  
-   → Yes? → Trembita
-
-**If you answer:**
-
-- ✅ TypeScript + REST + Isomorphic + Type-safe errors + Small = **Trembita**
-- ❌ Something else → Consult comparison matrix above
-
----
-
-## Try It Out
-
-**Step 1:** [Install](./README.md#install)
-
-```bash
+# Decision guide: should you use trembita?
+
+Trembita is a small client over `fetch` for calling outbound JSON APIs. It
+returns request outcomes as a `Result` value that you branch on.
+
+## When it fits
+
+- Your code calls HTTP APIs that send and receive JSON.
+- You want failures such as timeouts, network errors and unexpected statuses as
+  values with an `error.kind`, not as exceptions.
+- You want some of these without writing them yourself: a per-request timeout,
+  retries through `createRetryingFetch`, a consecutive-failure circuit breaker,
+  logging that redacts
+  [five common credential headers](./README.md#logging-contract) (others, such
+  as `X-Auth-Token`, are logged as sent), or response validation with a
+  [Standard Schema](https://github.com/standard-schema/standard-schema) v1
+  schema.
+- You want to inject `fetch` in tests with `fetchImpl` and leave globals alone.
+
+It is written in TypeScript and ships type declarations. Plain JavaScript can
+import the same ESM package.
+
+## When to use native fetch or another client
+
+- **Streaming.** Trembita reads the whole response body as text before
+  returning.
+- **File uploads and form bodies.** A string `body` is sent as is. Any other
+  `body` goes through `JSON.stringify`, so `FormData`, `Blob` and
+  `URLSearchParams` objects are not sent as such.
+- **Non-JSON success bodies.** An expected status with a non-empty body that is
+  not JSON returns `invalid_json`. This includes plain text, CSV and binary
+  data. An empty body gives `undefined`.
+- **Response headers.** Results do not expose them, so you cannot read `Link`,
+  `ETag` or rate limit headers.
+- **Repeated query keys.** `query` takes one string, number or boolean per key,
+  not arrays.
+- **One-off scripts.** A single `fetch` call is less to set up.
+- **Exceptions preferred.** If your codebase handles failures with
+  `try`/`catch`, converting each `Result` back into a `throw` adds code for
+  little gain.
+- **GraphQL client features.** You can `POST` a query, but there is no query
+  typing or caching, and an `errors` field in a `200` response counts as
+  success.
+
+## Core or `@trembita/openapi`
+
+Use **`trembita`** when you write paths and response types yourself. `request`
+returns the body as `unknown`, so narrow it or validate it with
+`requestWithStandardSchema`. `client` returns the status and body without
+checking `expectedCodes`.
+
+Add **`@trembita/openapi`** when you have an OpenAPI document and generate
+`paths` types from it with `openapi-typescript`. `createOpenapiClient<paths>()`
+types the path, parameters, JSON request body and JSON response, and can apply a
+timeout, headers and expected status per operation. It provides `GET`, `PUT`,
+`POST`, `DELETE` and `PATCH`.
+
+The generated types are not checked at runtime. Only responses with a schema in
+`responseSchemas` are validated. Each call accepts one expected status, `200`
+unless you set another. The response type follows the `expectedStatus` passed in
+the call, so pass it there for a non-`200` success, not only in a policy.
+
+## Runtime requirements
+
+- Node 20.10 or later, or a browser build made with a bundler.
+- Global `fetch` and `URL`, plus the related `Headers`, `URLSearchParams` and
+  `AbortController`.
+- ESM only. From CommonJS, load it with `await import('trembita')`.
+- `trembita` has no runtime dependencies. `@trembita/openapi` needs `trembita`
+  as a peer dependency.
+
+## Try it on one integration first
+
+Pick one API your code already calls, replace that call, and keep the rest as it
+is. Then decide from the diff and its tests.
+
+```shell
 npm install trembita
 ```
 
-**Step 2:** Run quick start
+```typescript
+import { createTrembita } from 'trembita';
 
-```bash
-npx ts-node examples/rest-api-client.ts
+const api = createTrembita({
+  endpoint: 'https://api.example.com',
+  timeoutMs: 5_000
+});
+if (!api.ok) throw new Error(api.error.kind);
+
+export const getUser = async (userId: string): Promise<unknown> => {
+  if (userId === '.' || userId === '..') return undefined;
+  const user = await api.value.request({
+    path: `/users/${encodeURIComponent(userId)}`,
+    expectedCodes: [200]
+  });
+  if (user.ok) return user.value;
+
+  if (user.error.kind === 'unexpected_status') {
+    console.error(user.error.kind, user.error.statusCode);
+  } else {
+    console.error(user.error.kind);
+  }
+  return undefined;
+};
 ```
 
-**Step 3:** Read the learning guide
+With an OpenAPI document, install `@trembita/openapi` as well. The same trial
+then looks like this:
 
-- [QUICK_START.md](./QUICK_START.md) (2 min)
-- [LEARNING_GUIDE.md](./LEARNING_GUIDE.md) (30 min)
-- [EXAMPLES.md](./EXAMPLES.md) (copy-paste)
+```typescript
+import { createOpenapiClient } from '@trembita/openapi';
 
-**Decision:** If it feels good, stick with it. If not, no hard feelings — use
-what works for you!
+// Normally generated by openapi-typescript.
+type paths = {
+  '/users/{userId}': {
+    get: {
+      parameters: { path: { userId: string } };
+      responses: {
+        200: { content: { 'application/json': { id: string } } };
+      };
+    };
+  };
+};
 
----
+const api = createOpenapiClient<paths>({
+  endpoint: 'https://api.example.com',
+  timeoutMs: 5_000
+});
+if (!api.ok) throw new Error(api.error.kind);
 
-## Questions?
+export const getUserId = async (
+  userId: string
+): Promise<string | undefined> => {
+  if (userId === '.' || userId === '..') return undefined;
+  const user = await api.value.GET('/users/{userId}', {
+    params: { userId: encodeURIComponent(userId) }
+  });
+  return user.ok ? user.value.id : undefined;
+};
+```
 
-- 📖 [LEARNING_GUIDE.md](./LEARNING_GUIDE.md) — Comprehensive guide
-- 💡 [EXAMPLES.md](./EXAMPLES.md) — Real-world use cases
-- 🏗️ [ARCHITECTURE.md](./ARCHITECTURE.md) — How it works
-- 🔗 [API Docs](https://oleg-koval.github.io/trembita/) — Full reference
-- 🐛 [GitHub Issues](https://github.com/oleg-koval/trembita/issues) — Ask
-  community
+Check these during the trial:
+
+- Without `expectedCodes`, `request` accepts `200` and `201`. List `204` or
+  other success codes yourself.
+- There is no timeout unless you set `timeoutMs`.
+- Path parameters are inserted as given. Encode untrusted values, as above, and
+  reject `.` and `..`: encoding leaves them unchanged, and `fetch` resolves them
+  as path segments.
+- Error bodies can contain sensitive data. Log the status and `error.kind`, and
+  add body fields only when you know what they hold.
+- `createRetryingFetch` retries every method, including `POST`. Use it only
+  where repeating a call is safe.
+
+## Links
+
+- [Install](./README.md#install) and [requirements](./README.md#requirements)
+- [Error handling](./README.md#error-handling) and
+  [API reference](./README.md#api-reference)
+- [Quick start](./QUICK_START.md), [learning guide](./LEARNING_GUIDE.md) and
+  [examples](./EXAMPLES.md)
+- [`@trembita/openapi` README](./packages/openapi/README.md) and
+  [contract boundary client](./docs/contract-boundary-client.md)
+- [GitHub REST API example](./examples/github-repository/main.mjs)
+- [Issues](https://github.com/oleg-koval/trembita/issues)

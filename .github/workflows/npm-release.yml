@@ -33,7 +33,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --no-audit
-      - run: npm audit
+      - run: npm run audit:check
       - run: npm run build
       - run: npm test
       # Trusted publishing + provenance need npm CLI >= 11.5.1 (see npm trusted-publishers docs).
