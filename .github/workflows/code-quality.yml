@@ -23,7 +23,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --no-audit
-      - run: npm audit
+      - run: npm run audit:check
       - run: npm run build
       - run: npm run typecheck
       - run: npm run lint
@@ -44,7 +44,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --no-audit
-      - run: npm audit
+      - run: npm run audit:check
       - run: npm run build
       - run: npm test
       - name: Dogfood OpenAPI example (file-linked workspace packages)
