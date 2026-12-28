@@ -7,3 +7,7 @@ vendor/braces/**
 packages/openapi/fixtures/mini-api.paths.ts
 # openapi-typescript output; must match CLI exactly for the example drift check
 examples/openapi-integration/src/paths.ts
+# Synced verbatim from oleg-koval/fleet; reformatting here is overwritten on the next sync
+.agents/shared/
+.github/workflows/fleet-automerge.yml
+SECURITY.md
