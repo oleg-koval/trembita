@@ -9,7 +9,8 @@ import {
   type StandardSchemaIssue,
   type StandardSchemaV1,
   type TrembitaInitError,
-  type TrembitaSendError
+  type TrembitaSendError,
+  type TrembitaValidationError
 } from 'trembita';
 
 import { expandOpenapiPath, type ExpandPathError } from './expandPath.js';
@@ -373,6 +374,24 @@ const findResponseSchema = <Paths extends PathRecord>(
     : { key: defaultKey, schema: fallback };
 };
 
+type ValidateBody = (
+  value: unknown,
+  schema: StandardSchemaV1
+) => Promise<Result<unknown, TrembitaValidationError>>;
+
+// An error body is often not the shape the schema was written for, so a throwing
+// validator must not replace unexpected_status with a rejected promise.
+const validateErrorBody: ValidateBody = async (value, schema) => {
+  try {
+    return await validateStandardSchema(value, schema);
+  } catch {
+    return err({
+      kind: 'validation_failed',
+      issues: [{ message: 'schema_validate_threw' }]
+    });
+  }
+};
+
 export const createOpenapiClient = <Paths extends PathRecord>(
   options: OpenapiClientOptions<Paths>
 ): Result<OpenapiClient<Paths>, TrembitaInitError> => {
@@ -384,7 +403,8 @@ export const createOpenapiClient = <Paths extends PathRecord>(
   const validateResponse = async (
     method: PublicMethod,
     template: string,
-    response: Readonly<{ statusCode: number; path: string; body: unknown }>
+    response: Readonly<{ statusCode: number; path: string; body: unknown }>,
+    validate: ValidateBody
   ) => {
     const schema = findResponseSchema(
       options.responseSchemas,
@@ -397,10 +417,7 @@ export const createOpenapiClient = <Paths extends PathRecord>(
     }
 
     const validationStartedMs = nowMs();
-    const validated = await validateStandardSchema(
-      response.body,
-      schema.schema
-    );
+    const validated = await validate(response.body, schema.schema);
     reportValidation(options.log, options.onValidation, {
       operationKey: `${method} ${template}`,
       schemaKey: schema.key,
@@ -420,7 +437,12 @@ export const createOpenapiClient = <Paths extends PathRecord>(
     template: string,
     response: Readonly<{ statusCode: number; path: string; body: unknown }>
   ) => {
-    const validation = await validateResponse(method, template, response);
+    const validation = await validateResponse(
+      method,
+      template,
+      response,
+      validateErrorBody
+    );
     if (validation === undefined) {
       return {};
     }
@@ -490,7 +512,12 @@ export const createOpenapiClient = <Paths extends PathRecord>(
       });
     }
 
-    const validation = await validateResponse(method, path, sent.value);
+    const validation = await validateResponse(
+      method,
+      path,
+      sent.value,
+      validateStandardSchema
+    );
     if (validation === undefined) {
       return ok(sent.value.body);
     }

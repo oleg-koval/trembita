@@ -204,6 +204,36 @@ describe('unexpected_status typed error bodies', () => {
     ).toHaveLength(2);
   });
 
+  it.each([
+    [
+      'throws',
+      (): never => {
+        throw new TypeError('boom');
+      }
+    ],
+    ['rejects', () => Promise.reject(new TypeError('boom'))]
+  ])(
+    'keeps unexpected_status when the schema %s on an error body',
+    async (_, validate) => {
+      const onValidation = vi.fn();
+      const error = await getUser(503, '', {
+        responseSchemas: {
+          'GET /users/{userId} default': {
+            '~standard': { version: 1, vendor: 'test', validate }
+          }
+        },
+        onValidation
+      });
+
+      expect(error.statusCode).toBe(503);
+      expect(error.bodyIssues).toEqual([{ message: 'schema_validate_threw' }]);
+      expect(error).not.toHaveProperty('validatedBody');
+      expect(onValidation).toHaveBeenCalledWith(
+        expect.objectContaining({ ok: false, issueCount: 1 })
+      );
+    }
+  );
+
   it('keeps unparameterised error types usable', async () => {
     const error: OpenapiClientError = await getUser(404, '{"resource":"user"}');
     expect(error.kind).toBe('unexpected_status');

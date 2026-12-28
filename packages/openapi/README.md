@@ -85,6 +85,8 @@ too:
 - success adds `validatedBody: { status, value }`, where `status` is the number
   for an exact key or `'default'` for the `default` key;
 - failure adds `bodyIssues`; the kind stays `unexpected_status`;
+- a schema that throws or rejects on an error body is such a failure, with the
+  issue `schema_validate_threw`;
 - without a matching schema neither property is present.
 
 ```typescript
