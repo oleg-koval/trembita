@@ -1,7 +1,10 @@
 /**
  * The `npm` package (pulled in by @semantic-release/npm) vendors deps that do not
  * respect package.json overrides. Replace known-vulnerable copies with patched
- * versions we pin as devDependencies (brace-expansion@5.0.5, picomatch@4.0.4).
+ * versions we pin as devDependencies.
+ *
+ * Runs from `prepare`, which npm skips for packages installed from the registry,
+ * so consumers never execute it.
  */
 import { cpSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';

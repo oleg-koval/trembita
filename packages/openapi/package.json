@@ -1,7 +1,22 @@
 {
   "name": "@trembita/openapi",
   "version": "0.0.0-development",
-  "description": "OpenAPI path helpers for trembita (spike workspace)",
+  "description": "Typed OpenAPI client for calling third-party APIs from your backend: per-operation timeouts and retries, typed errors and runtime response validation.",
+  "keywords": [
+    "api-client",
+    "fetch",
+    "http-client",
+    "openapi",
+    "openapi-client",
+    "openapi-typescript",
+    "openapi3",
+    "response-validation",
+    "result",
+    "retry",
+    "standard-schema",
+    "typed-errors",
+    "typescript"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/oleg-koval/trembita.git",

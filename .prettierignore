@@ -10,4 +10,3 @@ examples/openapi-integration/src/paths.ts
 # Synced verbatim from oleg-koval/fleet; reformatting here is overwritten on the next sync
 .agents/shared/
 .github/workflows/fleet-automerge.yml
-SECURITY.md
