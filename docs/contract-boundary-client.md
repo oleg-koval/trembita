@@ -89,6 +89,8 @@ A schema keyed by a non-2xx status (or `default`) validates the body of an
 `unexpected_status` error. Branch on the status of the validated body to get the
 documented type:
 
+The sample assumes that the operation documents a 404 response:
+
 ```ts
 if (!user.ok && user.error.kind === 'unexpected_status') {
   if (user.error.validatedBody?.status === 404) {
@@ -100,7 +102,8 @@ if (!user.ok && user.error.kind === 'unexpected_status') {
 ```
 
 A `default` schema now also validates unexpected statuses that have no exact
-schema, and emits a validation event for them.
+schema, and emits a validation event for them. Its `value` is `unknown` unless
+the operation declares a `default` response.
 
 ## Backend consumer path
 

@@ -131,15 +131,23 @@ type ValidatedResponse<Key, Response> = Key extends 'default'
     ? never
     : Readonly<{ status: StatusFromKey<Key>; value: JsonContent<Response> }>;
 
+// A `default` schema key is accepted for every operation, so an undocumented
+// default can still validate a body whose type nothing describes.
+type UndocumentedDefault = Readonly<{ status: 'default'; value: unknown }>;
+
+type DocumentedBody<Op> = {
+  [Key in keyof Responses<Op>]-?: ValidatedResponse<Key, Responses<Op>[Key]>;
+}[keyof Responses<Op>];
+
 // Without an operation there are no documented statuses to discriminate on.
+// `never` responses must be caught first: `keyof never` contains every key.
 type ValidatedBody<Op> = unknown extends Op
   ? Readonly<{ status: number | 'default'; value: unknown }>
-  : {
-      [Key in keyof Responses<Op>]-?: ValidatedResponse<
-        Key,
-        Responses<Op>[Key]
-      >;
-    }[keyof Responses<Op>];
+  : [Responses<Op>] extends [never]
+    ? UndocumentedDefault
+    : 'default' extends keyof Responses<Op>
+      ? DocumentedBody<Op>
+      : DocumentedBody<Op> | UndocumentedDefault;
 
 type EmptyObject<T> = [T] extends [Record<string, never>]
   ? true

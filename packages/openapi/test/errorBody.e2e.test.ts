@@ -5,6 +5,7 @@ import {
   type OpenapiClientError,
   type OpenapiClientOptions,
   type OpenapiUnexpectedStatusError,
+  type Result,
   type StandardSchemaV1
 } from '../src/index.js';
 
@@ -23,6 +24,19 @@ type paths = {
         400: { content: { 'application/json': BadRequest } };
         404: { content: { 'application/json': NotFound } };
       };
+    };
+  };
+  '/bare': {
+    get: {
+      parameters: { path?: never };
+      requestBody?: never;
+    };
+  };
+  '/never': {
+    get: {
+      parameters: { path?: never };
+      requestBody?: never;
+      responses: never;
     };
   };
   '/jobs': {
@@ -109,7 +123,7 @@ describe('unexpected_status typed error bodies', () => {
     }
     expectTypeOf<
       NonNullable<typeof error.validatedBody>['status']
-    >().toEqualTypeOf<200 | 400 | 404>();
+    >().toEqualTypeOf<200 | 400 | 404 | 'default'>();
   });
 
   it('keeps unexpected_status and adds bodyIssues on a schema mismatch', async () => {
@@ -240,5 +254,53 @@ describe('unexpected_status typed error bodies', () => {
     expectTypeOf<
       NonNullable<OpenapiUnexpectedStatusError['validatedBody']>['value']
     >().toEqualTypeOf<unknown>();
+  });
+
+  it('types an undocumented default body as unknown', async () => {
+    const error = await getUser(503, '{}', {
+      responseSchemas: {
+        'GET /users/{userId} default': {
+          '~standard': {
+            version: 1,
+            vendor: 'test',
+            validate: (value: unknown) => ({ value })
+          }
+        }
+      }
+    });
+
+    expect(error.validatedBody?.status).toBe('default');
+    if (error.validatedBody?.status === 'default') {
+      expectTypeOf(error.validatedBody.value).toEqualTypeOf<unknown>();
+    }
+    if (error.validatedBody?.status === 200) {
+      expectTypeOf(error.validatedBody.value).toEqualTypeOf<User>();
+    }
+  });
+
+  it('keeps operations without responses assignable to the plain error', async () => {
+    const client = clientFor(503, '{}');
+    const bare = (): Promise<Result<unknown, OpenapiClientError>> =>
+      client.GET('/bare', {});
+    const never = (): Promise<Result<unknown, OpenapiClientError>> =>
+      client.GET('/never', {});
+
+    expect((await bare()).ok).toBe(false);
+    expect((await never()).ok).toBe(false);
+  });
+
+  it('keeps every operation error assignable to the plain error', () => {
+    expectTypeOf<
+      OpenapiClientError<paths['/users/{userId}']['get']>
+    >().toExtend<OpenapiClientError>();
+    expectTypeOf<
+      OpenapiClientError<paths['/jobs']['get']>
+    >().toExtend<OpenapiClientError>();
+    expectTypeOf<
+      OpenapiClientError<paths['/bare']['get']>
+    >().toExtend<OpenapiClientError>();
+    expectTypeOf<
+      OpenapiClientError<paths['/never']['get']>
+    >().toExtend<OpenapiClientError>();
   });
 });
