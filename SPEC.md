@@ -165,6 +165,15 @@ export type RequestResult<T> = Result<T, TrembitaRequestError>;
 
 ---
 
+## Retries
+
+- Opt-in only: `createRetryingFetch` around `fetch`, or `retry` on one request.
+- The timeout and caller `signal` bound the whole retried call, including
+  backoff.
+- The circuit breaker counts one outcome per call, after the last attempt.
+
+---
+
 ## Testing strategy
 
 - **Vitest** with `**coverage.thresholds`** = **100%

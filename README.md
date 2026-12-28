@@ -357,6 +357,24 @@ These ship from **`trembita`** and are also re-exported from
 | `expectedCodes` | `number[]`                    | `[200, 201]`             |
 | `timeoutMs`     | `number`                      | init `timeoutMs`         |
 | `signal`        | `AbortSignal`                 | —                        |
+| `retry`         | `RetryFetchOptions`           | — (single attempt)       |
+
+`retry` applies to that call only and takes the same options as
+`createRetryingFetch`:
+
+```typescript
+const result = await api.value.request({
+  path: '/items',
+  timeoutMs: 5_000,
+  retry: { maxAttempts: 3, baseDelayMs: 200 }
+});
+```
+
+`timeoutMs` bounds the whole call, including every attempt and backoff delay,
+and aborting `signal` ends a pending backoff. The circuit breaker counts one
+outcome per call, taken after the last attempt. Retrying a `POST` or another
+non-idempotent method can duplicate side effects. If `fetchImpl` is already
+wrapped with `createRetryingFetch`, `retry` multiplies the attempts.
 
 ## Requirements
 

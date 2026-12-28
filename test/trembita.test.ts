@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   HTTP_OK,
@@ -1261,5 +1261,120 @@ describe('createTrembita with a retrying fetchImpl', () => {
       error: { kind: 'timeout', timeoutMs: 50 }
     });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('per-request retry', () => {
+  const retry = { maxAttempts: 3, baseDelayMs: 1000, jitter: false };
+  const unavailable = (): Promise<Response> =>
+    Promise.resolve(new Response('{"e":1}', { status: 503 }));
+  const offline = (): Promise<Response> => Promise.reject(new Error('network'));
+
+  const clientFor = (
+    fetchImpl: typeof fetch,
+    extra: Readonly<Record<string, unknown>> = {}
+  ) => {
+    const created = createTrembita({
+      endpoint: 'https://example.com/api',
+      fetchImpl,
+      ...extra
+    });
+    if (!created.ok) {
+      expect.unreachable('client options are valid');
+    }
+    return created.value;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('retries until success', async () => {
+    const fetchImpl = vi
+      .fn(unavailable)
+      .mockImplementationOnce(unavailable)
+      .mockImplementationOnce(() => Promise.resolve(new Response('{"a":1}')));
+    const pending = clientFor(fetchImpl).request({ path: '/x', retry });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await pending).toEqual({ ok: true, value: { a: 1 } });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns unexpected_status of the last response when exhausted', async () => {
+    const fetchImpl = vi.fn(unavailable);
+    const pending = clientFor(fetchImpl).request({ path: '/x', retry });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await pending).toMatchObject({
+      ok: false,
+      error: { kind: 'unexpected_status', statusCode: 503, body: { e: 1 } }
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it('applies to client() and not to a later call without retry', async () => {
+    const fetchImpl = vi.fn(unavailable);
+    const api = clientFor(fetchImpl);
+    const pending = api.client({ path: '/x', retry });
+    await vi.advanceTimersByTimeAsync(3000);
+    await pending;
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+
+    await api.client({ path: '/x' });
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it('bounds all attempts and backoff with one timeout', async () => {
+    const fetchImpl = vi.fn(offline);
+    const pending = clientFor(fetchImpl).request({
+      path: '/x',
+      timeoutMs: 1500,
+      retry
+    });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(await pending).toEqual({
+      ok: false,
+      error: { kind: 'timeout', timeoutMs: 1500 }
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops backoff on caller abort', async () => {
+    const fetchImpl = vi.fn(offline);
+    const controller = new AbortController();
+    const pending = clientFor(fetchImpl).request({
+      path: '/x',
+      signal: controller.signal,
+      retry
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort();
+    expect(await pending).toMatchObject({
+      ok: false,
+      error: { kind: 'fetch_failed', cause: { name: 'AbortError' } }
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('counts an exhausted call as one circuit breaker failure', async () => {
+    const fetchImpl = vi.fn(offline);
+    const api = clientFor(fetchImpl, {
+      circuitBreaker: { failureThreshold: 2, cooldownMs: 60_000 }
+    });
+    const run = async () => {
+      const pending = api.request({ path: '/x', retry });
+      await vi.advanceTimersByTimeAsync(3000);
+      return pending;
+    };
+
+    expect(await run()).toMatchObject({ error: { kind: 'fetch_failed' } });
+    expect(await run()).toMatchObject({ error: { kind: 'fetch_failed' } });
+    expect(await run()).toMatchObject({ error: { kind: 'circuit_open' } });
+    expect(fetchImpl).toHaveBeenCalledTimes(6);
   });
 });
