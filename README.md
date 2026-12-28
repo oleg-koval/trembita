@@ -290,16 +290,42 @@ Returns `Result<TrembitaClient, TrembitaInitError>`.
 
 ### Logging contract
 
-- Logging is opt-in: no logger means no internal logs.
-- When `log` is provided, trembita emits lifecycle events:
-  - `request:start` (debug): endpoint, path, method, sanitized headers
-  - `request:success` (info): endpoint, path, statusCode, durationMs
-  - `request:unexpected_status` (warn): endpoint, path, statusCode,
-    expectedCodes
-  - `request:fetch_failed` / `request:invalid_json` (error): endpoint, path,
-    error kind
-- Sensitive request headers are redacted in logs (`authorization`, `cookie`,
-  `set-cookie`, `x-api-key`, `proxy-authorization`).
+Logging is opt-in: without `log`, trembita writes nothing to the console. With
+it, each event calls the method for its level as `method(event, details)`:
+
+| Event                       | Level   | Fields in `details`                                         |
+| --------------------------- | ------- | ----------------------------------------------------------- |
+| `request:start`             | `debug` | `endpoint`, `path`, `method`, `headers`                     |
+| `request:success`           | `info`  | `endpoint`, `path`, `statusCode`, `durationMs`              |
+| `request:unexpected_status` | `warn`  | `endpoint`, `path`, `statusCode`, `expectedCodes`           |
+| `request:circuit_open`      | `warn`  | `endpoint`, `path`, `retryAfterMs`                          |
+| `request:fetch_failed`      | `error` | `endpoint`, `path`, `durationMs`, `errorKind`               |
+| `request:invalid_json`      | `error` | `endpoint`, `path`, `statusCode`, `durationMs`, `errorKind` |
+| `request:timeout`           | `error` | `endpoint`, `path`, `durationMs`, `timeoutMs`               |
+
+- `request:success` means a response was received and parsed, whatever its
+  status. It also fires before `request:unexpected_status`.
+- `request:unexpected_status` comes from `request()` only, not `client()`.
+- `request:circuit_open` means nothing was sent, so there is no `request:start`.
+- Invalid request options (a missing or non-string `path`) emit no event.
+- Request and response bodies are never logged, and neither is the `query` /
+  `qs` option. `path` is logged as you pass it, so keep secrets out of it.
+- These request headers are logged as `[REDACTED]`: `authorization`, `cookie`,
+  `set-cookie`, `x-api-key`, `proxy-authorization`. All others are logged as is.
+- A logger method that throws is ignored and does not change the `Result`.
+  Methods are called without `this`, so wrap any that depend on it.
+
+```typescript
+import { createTrembita } from 'trembita';
+
+const api = createTrembita({
+  endpoint: 'https://api.example.com/v1',
+  log: {
+    warn: (event, details) => console.warn(event, details),
+    error: (event, details) => console.error(event, details)
+  }
+});
+```
 
 ### `request(options)`
 
