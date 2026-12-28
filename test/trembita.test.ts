@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
@@ -162,20 +163,18 @@ describe('createTrembita', () => {
   });
 
   it('does not write to console when logger not provided', async () => {
-    const infoSpy = vi
-      .spyOn(console, 'info')
-      .mockImplementation(() => undefined);
-    const warnSpy = vi
-      .spyOn(console, 'warn')
-      .mockImplementation(() => undefined);
-    const errorSpy = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => undefined);
-    const fetchImpl = vi.fn(() =>
-      Promise.resolve(
+    const spies = (
+      ['log', 'trace', 'debug', 'info', 'warn', 'error'] as const
+    ).map((method) =>
+      vi.spyOn(console, method).mockImplementation(() => undefined)
+    );
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
         new Response(JSON.stringify(expectedBody), { status: HTTP_OK })
       )
-    );
+      .mockResolvedValueOnce(new Response(undefined, { status: 404 }))
+      .mockRejectedValueOnce(new Error('network'));
     const created = createTrembita({
       endpoint: 'https://example.com/api',
       fetchImpl
@@ -185,14 +184,18 @@ describe('createTrembita', () => {
       return;
     }
 
-    const res = await created.value.request({ path: '/users' });
-    expect(res.ok).toBe(true);
-    expect(infoSpy).not.toHaveBeenCalled();
-    expect(warnSpy).not.toHaveBeenCalled();
-    expect(errorSpy).not.toHaveBeenCalled();
-    infoSpy.mockRestore();
-    warnSpy.mockRestore();
-    errorSpy.mockRestore();
+    const success = await created.value.request({ path: '/users' });
+    const unexpected = await created.value.request({ path: '/missing' });
+    const failed = await created.value.request({ path: '/fail' });
+    expect(success.ok).toBe(true);
+    expect(unexpected).toMatchObject({
+      error: { kind: 'unexpected_status' }
+    });
+    expect(failed).toMatchObject({ error: { kind: 'fetch_failed' } });
+    for (const spy of spies) {
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    }
   });
 
   it('emits lifecycle logs when logger provided', async () => {
@@ -218,22 +221,28 @@ describe('createTrembita', () => {
     }
     const res = await created.value.request({ path: '/users' });
     expect(res.ok).toBe(true);
-    expect(logger.debug).toHaveBeenCalledWith(
-      'request:start',
-      expect.objectContaining({
-        endpoint: 'https://example.com/api',
-        path: '/users',
-        method: 'GET'
-      })
-    );
-    expect(logger.info).toHaveBeenCalledWith(
-      'request:success',
-      expect.objectContaining({
-        endpoint: 'https://example.com/api',
-        path: '/users',
-        statusCode: HTTP_OK
-      })
-    );
+    expect(logger.debug.mock.calls).toStrictEqual([
+      [
+        'request:start',
+        {
+          endpoint: 'https://example.com/api',
+          path: '/users',
+          method: 'GET',
+          headers: {}
+        }
+      ]
+    ]);
+    expect(logger.info.mock.calls).toStrictEqual([
+      [
+        'request:success',
+        {
+          endpoint: 'https://example.com/api',
+          path: '/users',
+          statusCode: HTTP_OK,
+          durationMs: expect.any(Number) as number
+        }
+      ]
+    ]);
   });
 
   it('does not reject when request:start logger throws', async () => {
@@ -286,7 +295,9 @@ describe('createTrembita', () => {
       headers: {
         Authorization: 'Bearer super-secret',
         Cookie: 'session=abc',
+        'Set-Cookie': 'session=def',
         'X-Api-Key': 'token',
+        'Proxy-Authorization': 'Basic super-secret',
         'X-Request-Id': 'req-1'
       }
     });
@@ -297,7 +308,9 @@ describe('createTrembita', () => {
         headers: {
           authorization: '[REDACTED]',
           cookie: '[REDACTED]',
+          'set-cookie': '[REDACTED]',
           'x-api-key': '[REDACTED]',
+          'proxy-authorization': '[REDACTED]',
           'x-request-id': 'req-1'
         }
       })
@@ -306,6 +319,7 @@ describe('createTrembita', () => {
 
   it('emits warning on unexpected status', async () => {
     const logger = {
+      info: vi.fn(),
       warn: vi.fn()
     };
     const fetchImpl = vi.fn(() =>
@@ -325,15 +339,22 @@ describe('createTrembita', () => {
       expectedCodes: [HTTP_OK]
     });
     expect(res.ok).toBe(false);
-    expect(logger.warn).toHaveBeenCalledWith(
-      'request:unexpected_status',
-      expect.objectContaining({
-        endpoint: 'https://example.com/api',
-        path: '/missing',
-        statusCode: 404,
-        expectedCodes: [HTTP_OK]
-      })
+    expect(logger.warn.mock.calls).toStrictEqual([
+      [
+        'request:unexpected_status',
+        {
+          endpoint: 'https://example.com/api',
+          path: '/missing',
+          statusCode: 404,
+          expectedCodes: [HTTP_OK]
+        }
+      ]
+    ]);
+    expect(logger.info).toHaveBeenCalledWith(
+      'request:success',
+      expect.objectContaining({ statusCode: 404 })
     );
+    expect(logger.info).toHaveBeenCalledBefore(logger.warn);
   });
 
   it('emits error on fetch failure', async () => {
@@ -352,14 +373,141 @@ describe('createTrembita', () => {
     }
     const res = await created.value.request({ path: '/fail' });
     expect(res.ok).toBe(false);
+    expect(logger.error.mock.calls).toStrictEqual([
+      [
+        'request:fetch_failed',
+        {
+          endpoint: 'https://example.com/api',
+          path: '/fail',
+          durationMs: expect.any(Number) as number,
+          errorKind: 'fetch_failed'
+        }
+      ]
+    ]);
+  });
+
+  it('emits error on invalid json', async () => {
+    const logger = { error: vi.fn() };
+    const created = createTrembita({
+      endpoint: 'https://example.com/api',
+      fetchImpl: () => Promise.resolve(new Response('{', { status: HTTP_OK })),
+      log: logger
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    await created.value.request({ path: '/broken-json' });
+    expect(logger.error.mock.calls).toStrictEqual([
+      [
+        'request:invalid_json',
+        {
+          endpoint: 'https://example.com/api',
+          path: '/broken-json',
+          statusCode: HTTP_OK,
+          durationMs: expect.any(Number) as number,
+          errorKind: 'invalid_json'
+        }
+      ]
+    ]);
+  });
+
+  it('emits error on timeout', async () => {
+    const logger = { error: vi.fn() };
+    const created = createTrembita({
+      endpoint: 'https://example.com/api',
+      fetchImpl: (_: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new Error('aborted'));
+          });
+        }),
+      log: logger
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    await created.value.request({ path: '/slow', timeoutMs: 10 });
+    expect(logger.error.mock.calls).toStrictEqual([
+      [
+        'request:timeout',
+        {
+          endpoint: 'https://example.com/api',
+          path: '/slow',
+          durationMs: expect.any(Number) as number,
+          timeoutMs: 10
+        }
+      ]
+    ]);
+  });
+
+  it('emits only a warning when the circuit is open', async () => {
+    const logger = { debug: vi.fn(), warn: vi.fn() };
+    const created = createTrembita({
+      endpoint: 'https://example.com/api',
+      fetchImpl: () => Promise.reject(new Error('network')),
+      circuitBreaker: { failureThreshold: 1, cooldownMs: 60_000 },
+      log: logger
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    await created.value.request({ path: '/unstable' });
+    await created.value.request({ path: '/unstable' });
+    expect(logger.debug).toHaveBeenCalledOnce();
+    expect(logger.warn.mock.calls).toStrictEqual([
+      [
+        'request:circuit_open',
+        {
+          endpoint: 'https://example.com/api',
+          path: '/unstable',
+          retryAfterMs: expect.any(Number) as number
+        }
+      ]
+    ]);
+  });
+
+  it('never passes request or response bodies to the logger', async () => {
+    const logger = {
+      trace: vi.fn(),
+      debug: vi.fn(),
+      info: vi.fn(),
+      warn: vi.fn(),
+      error: vi.fn()
+    };
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response('{"token":"response-secret"}', { status: HTTP_OK })
+      )
+      .mockResolvedValueOnce(
+        new Response('{"token":"response-secret"}', { status: 500 })
+      )
+      .mockResolvedValueOnce(
+        new Response('response-secret', { status: HTTP_OK })
+      );
+    const created = createTrembita({
+      endpoint: 'https://example.com/api',
+      fetchImpl,
+      log: logger
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const options = { path: '/users', body: { password: 'request-secret' } };
+    await created.value.request(options);
+    await created.value.request(options);
+    await created.value.request(options);
     expect(logger.error).toHaveBeenCalledWith(
-      'request:fetch_failed',
-      expect.objectContaining({
-        endpoint: 'https://example.com/api',
-        path: '/fail',
-        errorKind: 'fetch_failed'
-      })
+      'request:invalid_json',
+      expect.anything()
     );
+    // inspect, not JSON.stringify: an Error's message would serialise as {}
+    const logged = inspect(
+      Object.values(logger).flatMap((method) => method.mock.calls),
+      { depth: Infinity }
+    );
+    expect(logged).not.toContain('request-secret');
+    expect(logged).not.toContain('response-secret');
   });
 
   it('client returns status and body', async () => {
