@@ -10,7 +10,9 @@ returns request outcomes as a `Result` value that you branch on.
   values with an `error.kind`, not as exceptions.
 - You want some of these without writing them yourself: a per-request timeout,
   retries through `createRetryingFetch`, a consecutive-failure circuit breaker,
-  logging with sensitive headers redacted, or response validation with a
+  logging that redacts
+  [five common credential headers](./README.md#logging-contract) (others, such
+  as `X-Auth-Token`, are logged as sent), or response validation with a
   [Standard Schema](https://github.com/standard-schema/standard-schema) v1
   schema.
 - You want to inject `fetch` in tests with `fetchImpl` and leave globals alone.
@@ -86,6 +88,7 @@ const api = createTrembita({
 if (!api.ok) throw new Error(api.error.kind);
 
 export const getUser = async (userId: string): Promise<unknown> => {
+  if (userId === '.' || userId === '..') return undefined;
   const user = await api.value.request({
     path: `/users/${encodeURIComponent(userId)}`,
     expectedCodes: [200]
@@ -93,7 +96,7 @@ export const getUser = async (userId: string): Promise<unknown> => {
   if (user.ok) return user.value;
 
   if (user.error.kind === 'unexpected_status') {
-    console.error(user.error.statusCode, user.error.body);
+    console.error(user.error.kind, user.error.statusCode);
   } else {
     console.error(user.error.kind);
   }
@@ -128,6 +131,7 @@ if (!api.ok) throw new Error(api.error.kind);
 export const getUserId = async (
   userId: string
 ): Promise<string | undefined> => {
+  if (userId === '.' || userId === '..') return undefined;
   const user = await api.value.GET('/users/{userId}', {
     params: { userId: encodeURIComponent(userId) }
   });
@@ -140,7 +144,11 @@ Check these during the trial:
 - Without `expectedCodes`, `request` accepts `200` and `201`. List `204` or
   other success codes yourself.
 - There is no timeout unless you set `timeoutMs`.
-- Path parameters are inserted as given. Encode untrusted values, as above.
+- Path parameters are inserted as given. Encode untrusted values, as above, and
+  reject `.` and `..`: encoding leaves them unchanged, and `fetch` resolves them
+  as path segments.
+- Error bodies can contain sensitive data. Log the status and `error.kind`, and
+  add body fields only when you know what they hold.
 - `createRetryingFetch` retries every method, including `POST`. Use it only
   where repeating a call is safe.
 
