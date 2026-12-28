@@ -296,28 +296,53 @@ type RuntimeRequestOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
-export const openapiOperationKey = <
-  Paths extends PathRecord,
-  M extends PublicMethod = PublicMethod,
-  Path extends PathsForMethod<Paths, M> = PathsForMethod<Paths, M>
->(
-  method: M,
-  path: Path
-): `${M} ${Path}` => `${method} ${path}`;
+// Argument tuples rather than a defaulted `M`: when only `Paths` is supplied,
+// each method must stay paired with its own paths.
+type OperationKeyArgs<Paths extends PathRecord> = {
+  [M in PublicMethod]: [method: M, path: PathsForMethod<Paths, M>];
+}[PublicMethod];
 
-export const openapiResponseSchemaKey = <
+type ResponseSchemaKeyArgs<Paths extends PathRecord> = {
+  [M in PublicMethod]: {
+    [Path in PathsForMethod<Paths, M>]: [
+      method: M,
+      path: Path,
+      status: KnownStatus<Operation<Paths, M, Path>> | 'default'
+    ];
+  }[PathsForMethod<Paths, M>];
+}[PublicMethod];
+
+export function openapiOperationKey<Paths extends PathRecord>(
+  ...args: OperationKeyArgs<Paths>
+): OpenapiOperationKey<Paths>;
+// `M` has no default so that a single type argument cannot select this overload.
+export function openapiOperationKey<
   Paths extends PathRecord,
-  M extends PublicMethod = PublicMethod,
+  M extends PublicMethod,
+  Path extends PathsForMethod<Paths, M> = PathsForMethod<Paths, M>
+>(method: M, path: Path): `${M} ${Path}`;
+export function openapiOperationKey(method: string, path: string): string {
+  return `${method} ${path}`;
+}
+
+export function openapiResponseSchemaKey<Paths extends PathRecord>(
+  ...args: ResponseSchemaKeyArgs<Paths>
+): OpenapiResponseSchemaKey<Paths>;
+export function openapiResponseSchemaKey<
+  Paths extends PathRecord,
+  M extends PublicMethod,
   Path extends PathsForMethod<Paths, M> = PathsForMethod<Paths, M>,
   Status extends KnownStatus<Operation<Paths, M, Path>> | 'default' =
     | KnownStatus<Operation<Paths, M, Path>>
     | 'default'
->(
-  method: M,
-  path: Path,
-  status: Status
-): `${M} ${Path} ${Status}` =>
-  `${method} ${path} ${String(status)}` as `${M} ${Path} ${Status}`;
+>(method: M, path: Path, status: Status): `${M} ${Path} ${Status}`;
+export function openapiResponseSchemaKey(
+  method: string,
+  path: string,
+  status: number | string
+): string {
+  return `${method} ${path} ${String(status)}`;
+}
 
 const toPathParams = (
   params: Readonly<Record<string, unknown>>

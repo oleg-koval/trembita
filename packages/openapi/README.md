@@ -25,6 +25,11 @@ no truthiness check on an `error` field that might be empty.
 - **`createOpenapiClient<paths>(options)`** — contract boundary client with
   typed OpenAPI paths, `Result` errors, operation policy, optional Standard
   Schema response validation, and validation timing events.
+- **`openapiOperationKey<paths>(method, path)`** and
+  **`openapiResponseSchemaKey<paths>(method, path, status)`** — build policy and
+  schema keys, checking that the arguments belong together. They return the
+  union of all keys; pass the method, path and status as type arguments too to
+  get the exact literal type. Plain string keys work as well.
 - Re-exports: `createTrembita`, `HTTP_OK`, `createRetryingFetch`,
   `traceContextHeaders`, `validateStandardSchema`, `requestWithStandardSchema`,
   and common types.
