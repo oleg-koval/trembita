@@ -83,8 +83,8 @@ error flow, feature matrix, integration patterns.
 
 ### 🤔 Right Tool for You? (10 minutes)
 
-**[DECISION_GUIDE.md](./DECISION_GUIDE.md)** — Compare with Axios/Got/Fetch,
-scenario-based recommendations, migration guides.
+**[DECISION_GUIDE.md](./DECISION_GUIDE.md)** — When trembita fits, when native
+fetch or another client is better, and core versus `@trembita/openapi`.
 
 ### 💡 Real-World Examples (varies)
 
