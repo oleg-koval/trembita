@@ -11,6 +11,9 @@ self-contained, runnable example.
 | **[testing-with-mock-fetch.test.ts](./testing-with-mock-fetch.test.ts)** | Unit test patterns without network mocking     | Beginner     |
 | **[resilience-patterns.ts](./resilience-patterns.ts)**                   | Retries, circuit breaker, fallbacks, bulkheads | Intermediate |
 
+For OpenAPI, [openapi-integration/](./openapi-integration/README.md) is a
+standalone project with its own `package.json`, checked in CI.
+
 ---
 
 ## 1. REST API Client

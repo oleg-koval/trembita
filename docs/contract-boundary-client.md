@@ -32,7 +32,7 @@ anti-corruption layer:
 - tagged `error.kind` for all branches;
 - optional runtime validation for untrusted downstream responses;
 - validation timing events for metrics and profiling;
-- timeout/header/status policy colocated with the operation.
+- timeout/header/status/retry policy colocated with the operation.
 
 ## MVP API
 
@@ -83,12 +83,51 @@ if (!user.ok) {
 }
 ```
 
+## Error bodies
+
+A schema keyed by a non-2xx status (or `default`) validates the body of an
+`unexpected_status` error. Branch on the status of the validated body to get the
+documented type:
+
+The sample assumes that the operation documents a 404 response:
+
+```ts
+if (!user.ok && user.error.kind === 'unexpected_status') {
+  if (user.error.validatedBody?.status === 404) {
+    // user.error.validatedBody.value is the documented 404 JSON body
+  } else if (user.error.bodyIssues) {
+    // the downstream error body drifted from its schema; `body` is still raw
+  }
+}
+```
+
+A `default` schema now also validates unexpected statuses that have no exact
+schema, and emits a validation event for them. Its `value` is `unknown` unless
+the operation declares a `default` response.
+
 ## Backend consumer path
 
 Start minimal: create a client with only `endpoint`, call a typed path, and
 branch on `result.ok`. Add `policies` when an operation needs explicit status,
 timeout, or headers. Add `responseSchemas` only for boundaries where runtime
 shape drift would cause a production incident.
+
+### Retry
+
+An operation policy may also set `retry`. It is off unless set, applies only to
+that operation, and needs `trembita` 2.4.0 or later.
+
+```ts
+policies: {
+  [getUser]: {
+    timeoutMs: 2000,
+    retry: { maxAttempts: 3, baseDelayMs: 100 }
+  }
+}
+```
+
+`timeoutMs` bounds the whole call, including all attempts and backoff. Retrying
+a `POST` or other non-idempotent operation may repeat its side effects.
 
 Framework examples live in
 [contract-boundary-framework-examples.md](./contract-boundary-framework-examples.md).
@@ -111,7 +150,7 @@ validation, and policy colocated with the operation.
 
 ## Design constraints
 
-- Keep core `trembita` unchanged and dependency-free.
+- Keep core `trembita` dependency-free; extend it only with opt-in options.
 - Ship the feature from `@trembita/openapi` first.
 - Accept `openapi-typescript` `paths` types; do not require codegen at runtime.
 - Use Standard Schema as the validation adapter; do not bind to Zod/Valibot.
@@ -121,6 +160,5 @@ validation, and policy colocated with the operation.
 ## Follow-up ideas
 
 - Response header typing for generated `responses[status].headers`.
-- Typed error response bodies for non-2xx statuses.
 - Codegen helper that emits policy/schema keys from an OpenAPI document.
 - Optional operation metrics hooks built from the same policy keys.

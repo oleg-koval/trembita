@@ -6,10 +6,12 @@ import {
   type CircuitBreakerOptions,
   type Logger,
   type Result,
+  type RetryFetchOptions,
   type StandardSchemaIssue,
   type StandardSchemaV1,
   type TrembitaInitError,
-  type TrembitaSendError
+  type TrembitaSendError,
+  type TrembitaValidationError
 } from 'trembita';
 
 import { expandOpenapiPath, type ExpandPathError } from './expandPath.js';
@@ -118,6 +120,36 @@ type JsonResponse<Op, Status extends number> =
       : unknown
     : unknown;
 
+type JsonContent<Response> = Response extends {
+  readonly content: { readonly 'application/json': infer Body };
+}
+  ? Body
+  : unknown;
+
+type ValidatedResponse<Key, Response> = Key extends 'default'
+  ? Readonly<{ status: 'default'; value: JsonContent<Response> }>
+  : [StatusFromKey<Key>] extends [never]
+    ? never
+    : Readonly<{ status: StatusFromKey<Key>; value: JsonContent<Response> }>;
+
+// A `default` schema key is accepted for every operation, so an undocumented
+// default can still validate a body whose type nothing describes.
+type UndocumentedDefault = Readonly<{ status: 'default'; value: unknown }>;
+
+type DocumentedBody<Op> = {
+  [Key in keyof Responses<Op>]-?: ValidatedResponse<Key, Responses<Op>[Key]>;
+}[keyof Responses<Op>];
+
+// Without an operation there are no documented statuses to discriminate on.
+// `never` responses must be caught first: `keyof never` contains every key.
+type ValidatedBody<Op> = unknown extends Op
+  ? Readonly<{ status: number | 'default'; value: unknown }>
+  : [Responses<Op>] extends [never]
+    ? UndocumentedDefault
+    : 'default' extends keyof Responses<Op>
+      ? DocumentedBody<Op>
+      : DocumentedBody<Op> | UndocumentedDefault;
+
 type EmptyObject<T> = [T] extends [Record<string, never>]
   ? true
   : keyof T extends never
@@ -155,6 +187,7 @@ export type OpenapiOperationPolicy = Readonly<{
   expectedStatus?: number;
   timeoutMs?: number;
   headers?: Readonly<Record<string, string>>;
+  retry?: RetryFetchOptions;
 }>;
 
 export type OpenapiPolicyMap<Paths extends PathRecord> = Readonly<
@@ -199,7 +232,7 @@ export type OpenapiInvalidResponseError = Readonly<{
   issues: readonly StandardSchemaIssue[];
 }>;
 
-export type OpenapiUnexpectedStatusError = Readonly<{
+export type OpenapiUnexpectedStatusError<Op = unknown> = Readonly<{
   kind: 'unexpected_status';
   operationKey: string;
   method: PublicMethod;
@@ -211,12 +244,14 @@ export type OpenapiUnexpectedStatusError = Readonly<{
     path: string;
     expectedCodes: readonly number[];
   }>;
+  validatedBody?: ValidatedBody<Op>;
+  bodyIssues?: readonly StandardSchemaIssue[];
 }>;
 
-export type OpenapiClientError =
+export type OpenapiClientError<Op = unknown> =
   | ExpandPathError
   | TrembitaSendError
-  | OpenapiUnexpectedStatusError
+  | OpenapiUnexpectedStatusError<Op>
   | OpenapiInvalidResponseError;
 
 export type OpenapiRequestOptions<Op> = Readonly<
@@ -237,7 +272,10 @@ type OpenapiCall<Paths extends PathRecord, M extends PublicMethod> = <
   options: OpenapiRequestOptions<Operation<Paths, M, Path>> &
     Readonly<{ expectedStatus?: Status }>
 ) => Promise<
-  Result<JsonResponse<Operation<Paths, M, Path>, Status>, OpenapiClientError>
+  Result<
+    JsonResponse<Operation<Paths, M, Path>, Status>,
+    OpenapiClientError<Operation<Paths, M, Path>>
+  >
 >;
 
 export type OpenapiClient<Paths extends PathRecord> = Readonly<{
@@ -260,28 +298,53 @@ type RuntimeRequestOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
-export const openapiOperationKey = <
-  Paths extends PathRecord,
-  M extends PublicMethod = PublicMethod,
-  Path extends PathsForMethod<Paths, M> = PathsForMethod<Paths, M>
->(
-  method: M,
-  path: Path
-): `${M} ${Path}` => `${method} ${path}`;
+// Argument tuples rather than a defaulted `M`: when only `Paths` is supplied,
+// each method must stay paired with its own paths.
+type OperationKeyArgs<Paths extends PathRecord> = {
+  [M in PublicMethod]: [method: M, path: PathsForMethod<Paths, M>];
+}[PublicMethod];
 
-export const openapiResponseSchemaKey = <
+type ResponseSchemaKeyArgs<Paths extends PathRecord> = {
+  [M in PublicMethod]: {
+    [Path in PathsForMethod<Paths, M>]: [
+      method: M,
+      path: Path,
+      status: KnownStatus<Operation<Paths, M, Path>> | 'default'
+    ];
+  }[PathsForMethod<Paths, M>];
+}[PublicMethod];
+
+export function openapiOperationKey<Paths extends PathRecord>(
+  ...args: OperationKeyArgs<Paths>
+): OpenapiOperationKey<Paths>;
+// `M` has no default so that a single type argument cannot select this overload.
+export function openapiOperationKey<
   Paths extends PathRecord,
-  M extends PublicMethod = PublicMethod,
+  M extends PublicMethod,
+  Path extends PathsForMethod<Paths, M> = PathsForMethod<Paths, M>
+>(method: M, path: Path): `${M} ${Path}`;
+export function openapiOperationKey(method: string, path: string): string {
+  return `${method} ${path}`;
+}
+
+export function openapiResponseSchemaKey<Paths extends PathRecord>(
+  ...args: ResponseSchemaKeyArgs<Paths>
+): OpenapiResponseSchemaKey<Paths>;
+export function openapiResponseSchemaKey<
+  Paths extends PathRecord,
+  M extends PublicMethod,
   Path extends PathsForMethod<Paths, M> = PathsForMethod<Paths, M>,
   Status extends KnownStatus<Operation<Paths, M, Path>> | 'default' =
     | KnownStatus<Operation<Paths, M, Path>>
     | 'default'
->(
-  method: M,
-  path: Path,
-  status: Status
-): `${M} ${Path} ${Status}` =>
-  `${method} ${path} ${String(status)}` as `${M} ${Path} ${Status}`;
+>(method: M, path: Path, status: Status): `${M} ${Path} ${Status}`;
+export function openapiResponseSchemaKey(
+  method: string,
+  path: string,
+  status: number | string
+): string {
+  return `${method} ${path} ${String(status)}`;
+}
 
 const toPathParams = (
   params: Readonly<Record<string, unknown>>
@@ -346,6 +409,24 @@ const findResponseSchema = <Paths extends PathRecord>(
     : { key: defaultKey, schema: fallback };
 };
 
+type ValidateBody = (
+  value: unknown,
+  schema: StandardSchemaV1
+) => Promise<Result<unknown, TrembitaValidationError>>;
+
+// An error body is often not the shape the schema was written for, so a throwing
+// validator must not replace unexpected_status with a rejected promise.
+const validateErrorBody: ValidateBody = async (value, schema) => {
+  try {
+    return await validateStandardSchema(value, schema);
+  } catch {
+    return err({
+      kind: 'validation_failed',
+      issues: [{ message: 'schema_validate_threw' }]
+    });
+  }
+};
+
 export const createOpenapiClient = <Paths extends PathRecord>(
   options: OpenapiClientOptions<Paths>
 ): Result<OpenapiClient<Paths>, TrembitaInitError> => {
@@ -353,6 +434,62 @@ export const createOpenapiClient = <Paths extends PathRecord>(
   if (!created.ok) {
     return created;
   }
+
+  const validateResponse = async (
+    method: PublicMethod,
+    template: string,
+    response: Readonly<{ statusCode: number; path: string; body: unknown }>,
+    validate: ValidateBody
+  ) => {
+    const schema = findResponseSchema(
+      options.responseSchemas,
+      method,
+      template,
+      response.statusCode
+    );
+    if (schema === undefined) {
+      return undefined;
+    }
+
+    const validationStartedMs = nowMs();
+    const validated = await validate(response.body, schema.schema);
+    reportValidation(options.log, options.onValidation, {
+      operationKey: `${method} ${template}`,
+      schemaKey: schema.key,
+      method,
+      template,
+      path: response.path,
+      statusCode: response.statusCode,
+      durationMs: nowMs() - validationStartedMs,
+      ok: validated.ok,
+      issueCount: validated.ok ? 0 : validated.error.issues.length
+    });
+    return { schemaKey: schema.key, validated };
+  };
+
+  const describeErrorBody = async (
+    method: PublicMethod,
+    template: string,
+    response: Readonly<{ statusCode: number; path: string; body: unknown }>
+  ) => {
+    const validation = await validateResponse(
+      method,
+      template,
+      response,
+      validateErrorBody
+    );
+    if (validation === undefined) {
+      return {};
+    }
+    const { schemaKey, validated } = validation;
+    if (!validated.ok) {
+      return { bodyIssues: validated.error.issues };
+    }
+    const status: number | 'default' = schemaKey.endsWith(' default')
+      ? 'default'
+      : response.statusCode;
+    return { validatedBody: { status, value: validated.value } };
+  };
 
   const request = async (
     method: PublicMethod,
@@ -383,6 +520,7 @@ export const createOpenapiClient = <Paths extends PathRecord>(
       ...(headers === undefined ? {} : { headers }),
       ...('body' in requestOptions ? { body: requestOptions.body } : {}),
       expectedCodes: [expectedStatus],
+      ...(policy?.retry === undefined ? {} : { retry: policy.retry }),
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       ...(requestOptions.signal === undefined
         ? {}
@@ -405,42 +543,26 @@ export const createOpenapiClient = <Paths extends PathRecord>(
           endpoint: created.value.endpoint,
           path: sent.value.path,
           expectedCodes: [expectedStatus]
-        }
+        },
+        ...(await describeErrorBody(method, path, sent.value))
       });
     }
 
-    const schema = findResponseSchema(
-      options.responseSchemas,
+    const validation = await validateResponse(
       method,
       path,
-      sent.value.statusCode
+      sent.value,
+      validateStandardSchema
     );
-    if (schema === undefined) {
+    if (validation === undefined) {
       return ok(sent.value.body);
     }
-
-    const validationStartedMs = nowMs();
-    const validated = await validateStandardSchema(
-      sent.value.body,
-      schema.schema
-    );
-    const durationMs = nowMs() - validationStartedMs;
+    const { schemaKey, validated } = validation;
     if (!validated.ok) {
-      reportValidation(options.log, options.onValidation, {
-        operationKey,
-        schemaKey: schema.key,
-        method,
-        template: path,
-        path: sent.value.path,
-        statusCode: sent.value.statusCode,
-        durationMs,
-        ok: false,
-        issueCount: validated.error.issues.length
-      });
       return err({
         kind: 'invalid_response',
         operationKey,
-        schemaKey: schema.key,
+        schemaKey,
         method,
         template: path,
         path: sent.value.path,
@@ -448,17 +570,6 @@ export const createOpenapiClient = <Paths extends PathRecord>(
         issues: validated.error.issues
       });
     }
-    reportValidation(options.log, options.onValidation, {
-      operationKey,
-      schemaKey: schema.key,
-      method,
-      template: path,
-      path: sent.value.path,
-      statusCode: sent.value.statusCode,
-      durationMs,
-      ok: true,
-      issueCount: 0
-    });
     return ok(validated.value);
   };
 

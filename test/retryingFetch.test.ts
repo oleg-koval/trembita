@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRetryingFetch } from '../src/retryingFetch.js';
 
 describe('createRetryingFetch', () => {
@@ -144,5 +144,115 @@ describe('createRetryingFetch', () => {
     const res = await fetchImpl('https://example.test/x');
     expect(res.status).toBe(503);
     expect(base).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createRetryingFetch abort handling', () => {
+  const url = 'https://example.test/x';
+  const slowBackoff = { maxAttempts: 3, baseDelayMs: 1000, jitter: false };
+  const unavailable = (): Promise<Response> =>
+    Promise.resolve(new Response('', { status: 503 }));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('rejects with the signal reason when aborted during status backoff', async () => {
+    const base = vi.fn(unavailable);
+    const controller = new AbortController();
+    const reason = new Error('stop');
+    const pending = createRetryingFetch(base, slowBackoff)(url, {
+      signal: controller.signal
+    });
+    const settled = expect(pending).rejects.toBe(reason);
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort(reason);
+    await settled;
+    expect(base).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('rejects with the signal reason when aborted during error backoff', async () => {
+    const base = vi.fn(() => Promise.reject(new Error('network')));
+    const controller = new AbortController();
+    const reason = new Error('stop');
+    const pending = createRetryingFetch(base, slowBackoff)(url, {
+      signal: controller.signal
+    });
+    const settled = expect(pending).rejects.toBe(reason);
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort(reason);
+    await settled;
+    expect(base).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('throws the original cause and stops when aborted during an attempt', async () => {
+    const controller = new AbortController();
+    const cause = new Error('in flight');
+    const base = vi.fn(() => {
+      controller.abort();
+      return Promise.reject(cause);
+    });
+    await expect(
+      createRetryingFetch(base, slowBackoff)(url, { signal: controller.signal })
+    ).rejects.toBe(cause);
+    expect(base).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not schedule a retry for a pre-aborted signal', async () => {
+    const reason = new Error('already');
+    const base = vi.fn(unavailable);
+    await expect(
+      createRetryingFetch(base, slowBackoff)(url, {
+        signal: AbortSignal.abort(reason)
+      })
+    ).rejects.toBe(reason);
+    expect(base).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('honours the signal of a Request input', async () => {
+    const base = vi.fn(unavailable);
+    const controller = new AbortController();
+    const request = new Request(url, { signal: controller.signal });
+    const pending = createRetryingFetch(base, slowBackoff)(request);
+    const settled = expect(pending).rejects.toMatchObject({
+      name: 'AbortError'
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    controller.abort();
+    await settled;
+    expect(base).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores the Request signal when init.signal is null', async () => {
+    const base = vi.fn(unavailable);
+    const request = new Request(url, { signal: AbortSignal.abort() });
+    const pending = createRetryingFetch(base, slowBackoff)(request, {
+      signal: null
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect((await pending).status).toBe(503);
+    expect(base).toHaveBeenCalledTimes(3);
+  });
+
+  it('removes the abort listener after each completed backoff', async () => {
+    const controller = new AbortController();
+    const add = vi.spyOn(controller.signal, 'addEventListener');
+    const remove = vi.spyOn(controller.signal, 'removeEventListener');
+    const pending = createRetryingFetch(vi.fn(unavailable), slowBackoff)(url, {
+      signal: controller.signal
+    });
+    await vi.advanceTimersByTimeAsync(3000);
+    await pending;
+    expect(add).toHaveBeenCalledTimes(2);
+    expect(remove.mock.calls.map(([, listener]) => listener)).toEqual(
+      add.mock.calls.map(([, listener]) => listener)
+    );
   });
 });

@@ -1,9 +1,30 @@
 const DEFAULT_RETRY_STATUS = Object.freeze([429, 502, 503, 504] as const);
 
-const sleep = (ms: number): Promise<void> =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms);
+// `throwIfAborted` rejects with the signal's own reason, which need not be an Error.
+const sleep = async (ms: number, signal: AbortSignal | null): Promise<void> => {
+  signal?.throwIfAborted();
+  await new Promise<void>((resolve) => {
+    const done = (): void => {
+      clearTimeout(handle);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    };
+    const handle = setTimeout(done, ms);
+    signal?.addEventListener('abort', done);
   });
+  signal?.throwIfAborted();
+};
+
+// Mirrors fetch: `init.signal` (even `null`) overrides the Request's own signal.
+const resolveSignal = (
+  input: Parameters<typeof fetch>[0],
+  init: RequestInit | undefined
+): AbortSignal | null => {
+  if (init?.signal !== undefined) {
+    return init.signal;
+  }
+  return input instanceof Request ? input.signal : null;
+};
 
 const computeBackoffMs = (
   attemptIndex: number,
@@ -40,6 +61,8 @@ const shouldRetryStatus = (status: number, codes: readonly number[]): boolean =>
 /**
  * Wrap `fetch` with bounded retries + exponential backoff (with optional jitter).
  *
+ * Aborting the request signal ends a pending backoff and stops further attempts.
+ *
  * Safe for **GET** and other idempotent calls. Retrying **POST** may duplicate
  * side effects — gate with {@link RetryFetchOptions} (`retryStatusCodes`,
  * `retryOnFetchError`).
@@ -59,6 +82,7 @@ export const createRetryingFetch = (
   const retryOnFetchError = options.retryOnFetchError !== false;
 
   return async (input, init) => {
+    const signal = resolveSignal(input, init);
     let attempt = 0;
     for (;;) {
       try {
@@ -73,13 +97,17 @@ export const createRetryingFetch = (
             maxDelayMs,
             jitter
           );
-          await sleep(delayMs);
+          await sleep(delayMs, signal);
           attempt += 1;
           continue;
         }
         return response;
       } catch (cause) {
-        if (!retryOnFetchError || attempt >= maxAttempts - 1) {
+        if (
+          signal?.aborted ||
+          !retryOnFetchError ||
+          attempt >= maxAttempts - 1
+        ) {
           throw cause;
         }
         const delayMs = computeBackoffMs(
@@ -88,7 +116,7 @@ export const createRetryingFetch = (
           maxDelayMs,
           jitter
         );
-        await sleep(delayMs);
+        await sleep(delayMs, signal);
         attempt += 1;
       }
     }
