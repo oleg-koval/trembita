@@ -32,8 +32,7 @@
   },
   "files": [
     "dist",
-    "SKILL.md",
-    "scripts/patch-npm-vendored.mjs"
+    "SKILL.md"
   ],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -48,7 +47,7 @@
     "provenance": true
   },
   "scripts": {
-    "postinstall": "node scripts/patch-npm-vendored.mjs",
+    "prepare": "node scripts/patch-npm-vendored.mjs",
     "build": "tsup src/index.ts --format esm --dts --sourcemap --clean --treeshake && npm run build --workspace=@trembita/openapi",
     "prepack": "npm run build",
     "clean": "rm -rf node_modules dist coverage",

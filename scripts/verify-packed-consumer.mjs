@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
   cpSync,
-  existsSync,
   mkdtempSync,
   mkdirSync,
   readFileSync,
@@ -42,10 +41,8 @@ try {
   );
   assert.equal(packed.length, 1);
   assert.ok(
-    packed[0].files.some(
-      ({ path }) => path === 'scripts/patch-npm-vendored.mjs'
-    ),
-    'the published postinstall script must be included'
+    packed[0].files.every(({ path }) => !path.startsWith('scripts/')),
+    'repository maintenance scripts must not be published'
   );
   const consumer = join(temporary, 'consumer');
   mkdirSync(consumer);
@@ -75,23 +72,17 @@ try {
   const installedManifest = JSON.parse(
     readFileSync(join(installedPackagePath, 'package.json'), 'utf8')
   );
-  assert.equal(
-    installedManifest.scripts.postinstall,
-    'node scripts/patch-npm-vendored.mjs',
-    'the packed manifest must declare the postinstall hook'
-  );
-  assert.ok(
-    existsSync(join(installedPackagePath, 'scripts/patch-npm-vendored.mjs')),
-    'the packed postinstall script must be present after installation'
-  );
-  assert.match(
+  for (const hook of ['preinstall', 'install', 'postinstall']) {
+    assert.equal(
+      installedManifest.scripts[hook],
+      undefined,
+      `the package must not run a ${hook} script on consumer machines`
+    );
+  }
+  assert.doesNotMatch(
     installOutput,
-    /> trembita@[^\s]+ postinstall[\s\S]*> node scripts\/patch-npm-vendored\.mjs/,
-    'installing the tarball must execute the packed postinstall hook'
-  );
-  run(
-    ['rebuild', 'trembita', '--foreground-scripts', '--ignore-scripts=false'],
-    consumer
+    /> trembita@/,
+    'installing the tarball must not execute any package script'
   );
   // Resolve declarations from the installed tarball, not source/workspace aliases.
   execFileSync(
@@ -101,7 +92,7 @@ try {
   );
   run(['run', 'verify'], consumer);
   console.log(
-    'packed consumer: install scripts, declarations, native fetch OK'
+    'packed consumer: no install scripts, declarations, native fetch OK'
   );
 } finally {
   rmSync(temporary, { recursive: true, force: true });
