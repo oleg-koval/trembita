@@ -32,7 +32,7 @@ anti-corruption layer:
 - tagged `error.kind` for all branches;
 - optional runtime validation for untrusted downstream responses;
 - validation timing events for metrics and profiling;
-- timeout/header/status policy colocated with the operation.
+- timeout/header/status/retry policy colocated with the operation.
 
 ## MVP API
 
@@ -89,6 +89,23 @@ Start minimal: create a client with only `endpoint`, call a typed path, and
 branch on `result.ok`. Add `policies` when an operation needs explicit status,
 timeout, or headers. Add `responseSchemas` only for boundaries where runtime
 shape drift would cause a production incident.
+
+### Retry
+
+An operation policy may also set `retry`. It is off unless set, applies only to
+that operation, and needs `trembita` 2.4.0 or later.
+
+```ts
+policies: {
+  [getUser]: {
+    timeoutMs: 2000,
+    retry: { maxAttempts: 3, baseDelayMs: 100 }
+  }
+}
+```
+
+`timeoutMs` bounds the whole call, including all attempts and backoff. Retrying
+a `POST` or other non-idempotent operation may repeat its side effects.
 
 Framework examples live in
 [contract-boundary-framework-examples.md](./contract-boundary-framework-examples.md).
