@@ -21,9 +21,7 @@ type GetUserParams = paths['/users/{userId}']['get']['parameters']['path'];
 const template = '/users/{userId}' satisfies keyof paths;
 
 type Failure =
-  | TrembitaInitError
-  | RequestOpenapiPathError
-  | TrembitaValidationError;
+  TrembitaInitError | RequestOpenapiPathError | TrembitaValidationError;
 
 // No default branch: a new error kind becomes a compile error here.
 const describeFailure = (error: Failure): string => {

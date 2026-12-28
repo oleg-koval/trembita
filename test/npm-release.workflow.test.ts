@@ -26,7 +26,7 @@ function setupNodeWithBlock(doc: unknown): Record<string, unknown> {
   if (!Array.isArray(steps)) throw new Error('invalid steps');
   const setup = steps.find(
     (step): step is Record<string, unknown> =>
-      isRecord(step) && step['uses'] === 'actions/setup-node@v4'
+      isRecord(step) && step['uses'] === 'actions/setup-node@v7'
   );
   if (!setup) throw new Error('setup-node step missing');
   const withBlock = setup['with'];
