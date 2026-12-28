@@ -128,7 +128,7 @@ validation, and policy colocated with the operation.
 
 ## Design constraints
 
-- Keep core `trembita` unchanged and dependency-free.
+- Keep core `trembita` dependency-free; extend it only with opt-in options.
 - Ship the feature from `@trembita/openapi` first.
 - Accept `openapi-typescript` `paths` types; do not require codegen at runtime.
 - Use Standard Schema as the validation adapter; do not bind to Zod/Valibot.
