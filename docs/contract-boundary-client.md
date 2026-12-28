@@ -115,7 +115,7 @@ shape drift would cause a production incident.
 ### Retry
 
 An operation policy may also set `retry`. It is off unless set, applies only to
-that operation, and needs `trembita` 2.4.0 or later.
+that operation, and needs `trembita` 2.5.0 or later.
 
 ```ts
 policies: {
