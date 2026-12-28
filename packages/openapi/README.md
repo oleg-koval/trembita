@@ -29,6 +29,13 @@ no truthiness check on an `error` field that might be empty.
   `traceContextHeaders`, `validateStandardSchema`, `requestWithStandardSchema`,
   and common types.
 
+## Runnable example
+
+[examples/openapi-integration](../../examples/openapi-integration/README.md) is
+a standalone consumer: generated `paths`, `requestOpenapiPath`,
+`createOpenapiClient`, response validation and each error branch against a local
+server. CI runs it against tarballs packed from the current source.
+
 ## Contract boundary client
 
 `createOpenapiClient<paths>()` turns an `openapi-typescript` `paths` type into a
