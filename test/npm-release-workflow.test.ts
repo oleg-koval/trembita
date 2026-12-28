@@ -161,8 +161,8 @@ describe('npm-release.yml workflow', () => {
       expect(workflowContent).toContain('npm ci --no-audit');
     });
 
-    it('runs npm audit as a separate step', () => {
-      expect(workflowContent).toContain('run: npm audit');
+    it('runs the audit check as a separate step', () => {
+      expect(workflowContent).toContain('run: npm run audit:check');
     });
 
     it('runs npm run build before release', () => {
