@@ -211,6 +211,11 @@ Creates a client bound to a base URL.
 | `timeoutMs`      | `number`                                           | —                  | Default timeout for requests         |
 | `circuitBreaker` | `{ failureThreshold: number; cooldownMs: number }` | —                  | Optional consecutive-failure breaker |
 
+`redirect`, `credentials`, `cache` and `keepalive` are also accepted and become
+the default for every request. For server-side calls to a fixed host, consider
+`redirect: 'error'`: a redirect then returns `fetch_failed` instead of sending
+the request to another address.
+
 Returns `Result<TrembitaClient, TrembitaInitError>`.
 
 ### Logging contract
@@ -298,6 +303,10 @@ OpenAPI-shaped call sites:
 | `timeoutMs`     | `number`                      | init `timeoutMs`         |
 | `signal`        | `AbortSignal`                 | —                        |
 | `retry`         | `RetryFetchOptions`           | — (single attempt)       |
+| `redirect`      | `follow`, `error`, `manual`   | init value, then `fetch` |
+| `credentials`   | as in `fetch`                 | init value, then `fetch` |
+| `cache`         | as in `fetch`                 | init value, then `fetch` |
+| `keepalive`     | `boolean`                     | init value, then `fetch` |
 
 `retry` applies to that call only and takes the same options as
 `createRetryingFetch`:

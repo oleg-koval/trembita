@@ -4,6 +4,7 @@ import {
   ok,
   validateStandardSchema,
   type CircuitBreakerOptions,
+  type FetchSettings,
   type Logger,
   type Result,
   type RetryFetchOptions,
@@ -212,7 +213,8 @@ export type OpenapiClientOptions<Paths extends PathRecord> = Readonly<{
   policies?: OpenapiPolicyMap<Paths>;
   responseSchemas?: OpenapiResponseSchemaMap<Paths>;
   onValidation?: (event: OpenapiValidationEvent) => void;
-}>;
+}> &
+  FetchSettings;
 
 export type OpenapiInvalidResponseError = Readonly<{
   kind: 'invalid_response';

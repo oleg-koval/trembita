@@ -85,6 +85,22 @@ describe('createOpenapiClient edge cases', () => {
     }
   });
 
+  it('passes fetch settings to every request', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response('{}', { status: 200 }))
+    );
+    const created = createOpenapiClient<edgePaths>({
+      endpoint: 'https://api.example.test',
+      fetchImpl,
+      redirect: 'error'
+    });
+    if (!created.ok) expect.unreachable('client options are valid');
+
+    await created.value.GET('/users/{userId}', { params: { userId: 'a' } });
+
+    expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({ redirect: 'error' });
+  });
+
   it('returns path expansion errors before calling fetch', async () => {
     const fetchImpl = vi.fn(() =>
       Promise.resolve(new Response('{}', { status: 200 }))
