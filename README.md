@@ -205,6 +205,10 @@ The add-on package re-exports **`validateStandardSchema`**,
 **`openapi-fetch`** positioning:
 [packages/openapi/README.md](packages/openapi/README.md).
 
+For a runnable consumer of both packages, with generated types and every error
+branch, see
+[examples/openapi-integration](examples/openapi-integration/README.md).
+
 ### Testing with injected fetch
 
 Pass a mock `fetchImpl` to test your integration layer without touching the

@@ -51,6 +51,8 @@ jobs:
         run: npm run verify:openapi-dogfood
       - name: Packed consumer (normal install, types, native fetch)
         run: npm run verify:packed-consumer
+      - name: OpenAPI integration example (packed tarballs)
+        run: npm run verify:openapi-integration
       - name: Coveralls
         uses: coverallsapp/github-action@v2
         with:
