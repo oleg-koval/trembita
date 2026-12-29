@@ -16,33 +16,45 @@ describe('createRetryingFetch', () => {
     expect(base).toHaveBeenCalledTimes(1);
   });
 
-  it('retries on retryable status then succeeds', async () => {
+  it('retries on retryable status even without a response body', async () => {
     const base = vi
       .fn()
-      .mockResolvedValueOnce(new Response('', { status: 503 }))
-      .mockResolvedValueOnce(new Response('', { status: 200 }));
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response('ok', { status: 200 }));
     const fetchImpl = createRetryingFetch(base, {
       maxAttempts: 3,
       baseDelayMs: 0,
+      retryOnFetchError: false,
       jitter: false
     });
     const res = await fetchImpl('https://example.test/x');
     expect(res.status).toBe(200);
+    expect(await res.text()).toBe('ok');
     expect(base).toHaveBeenCalledTimes(2);
   });
 
-  it('returns last response when retries exhausted', async () => {
-    const base = vi.fn(() =>
-      Promise.resolve(new Response('', { status: 503 }))
-    );
+  it('cancels discarded bodies and leaves the last response readable', async () => {
+    const cancel = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('cancel failed'))
+      .mockReturnValueOnce(new Promise(() => undefined));
+    const busy = () =>
+      new Response(new ReadableStream({ cancel }), { status: 503 });
+    const base = vi
+      .fn()
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(busy())
+      .mockResolvedValueOnce(new Response('still busy', { status: 503 }));
     const fetchImpl = createRetryingFetch(base, {
-      maxAttempts: 2,
+      maxAttempts: 3,
       baseDelayMs: 0,
-      jitter: false
+      retryOnFetchError: false
     });
     const res = await fetchImpl('https://example.test/x');
     expect(res.status).toBe(503);
-    expect(base).toHaveBeenCalledTimes(2);
+    expect(await res.text()).toBe('still busy');
+    expect(base).toHaveBeenCalledTimes(3);
+    expect(cancel).toHaveBeenCalledTimes(2);
   });
 
   it('retries on thrown fetch when enabled', async () => {
@@ -243,7 +255,8 @@ describe('createRetryingFetch abort handling', () => {
   });
 
   it('rejects with the signal reason when aborted during status backoff', async () => {
-    const base = vi.fn(unavailable);
+    const discarded = new Response('', { status: 503 });
+    const base = vi.fn(() => Promise.resolve(discarded));
     const controller = new AbortController();
     const reason = new Error('stop');
     const pending = createRetryingFetch(base, slowBackoff)(url, {
@@ -251,8 +264,10 @@ describe('createRetryingFetch abort handling', () => {
     });
     const settled = expect(pending).rejects.toBe(reason);
     await vi.advanceTimersByTimeAsync(10);
+    const cancelledDuringBackoff = discarded.bodyUsed;
     controller.abort(reason);
     await settled;
+    expect(cancelledDuringBackoff).toBe(true);
     expect(base).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });

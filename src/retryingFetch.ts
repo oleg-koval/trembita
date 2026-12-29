@@ -104,6 +104,8 @@ export const createRetryingFetch = (
           attempt < maxAttempts - 1 &&
           shouldRetryStatus(response.status, statusCodes);
         if (retryable) {
+          // Release the discarded body without letting a slow cancel delay the retry.
+          response.body?.cancel().catch(() => undefined);
           const delayMs = computeBackoffMs(
             attempt,
             baseDelayMs,
