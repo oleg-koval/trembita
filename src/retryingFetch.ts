@@ -1,3 +1,7 @@
+// setTimeout fires immediately for anything longer.
+const MAX_TIMER_MS = 2 ** 31 - 1;
+const FALLBACK_BASE_DELAY_MS = 1_000;
+
 const DEFAULT_RETRY_STATUS = Object.freeze([429, 502, 503, 504] as const);
 
 // `throwIfAborted` rejects with the signal's own reason, which need not be an Error.
@@ -33,7 +37,7 @@ const computeBackoffMs = (
   jitter: boolean
 ): number => {
   const exp = baseDelayMs * 2 ** attemptIndex;
-  const capped = Math.min(maxDelayMs, exp);
+  const capped = Math.min(MAX_TIMER_MS, maxDelayMs, exp);
   if (!jitter) {
     return capped;
   }
@@ -41,9 +45,15 @@ const computeBackoffMs = (
 };
 
 export type RetryFetchOptions = Readonly<{
-  /** Total attempts including the first try (>= 1). */
+  /**
+   * Total attempts including the first try (>= 1). `NaN` means one attempt.
+   * `Infinity` retries until success, so pair it with a timeout or a signal.
+   */
   maxAttempts: number;
-  /** Base delay before the second attempt (ms). Doubles each retry, capped by maxDelayMs. */
+  /**
+   * Base delay before the second attempt (ms). Doubles each retry, capped by
+   * maxDelayMs. A value that is not finite means 1_000.
+   */
   baseDelayMs: number;
   /** Upper bound for backoff delay (ms). Defaults to 30_000. */
   maxDelayMs?: number;
@@ -71,8 +81,11 @@ export const createRetryingFetch = (
   baseFetch: typeof fetch,
   options: RetryFetchOptions
 ): typeof fetch => {
-  const maxAttempts = Math.max(1, Math.floor(options.maxAttempts));
-  const baseDelayMs = Math.max(0, options.baseDelayMs);
+  // `attempt >= NaN` is never true, so NaN would retry without end.
+  const maxAttempts = Math.max(1, Math.floor(options.maxAttempts) || 1);
+  const baseDelayMs = Number.isFinite(options.baseDelayMs)
+    ? Math.max(0, options.baseDelayMs)
+    : FALLBACK_BASE_DELAY_MS;
   const maxDelayMs =
     options.maxDelayMs !== undefined && Number.isFinite(options.maxDelayMs)
       ? Math.max(baseDelayMs, options.maxDelayMs)
