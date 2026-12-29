@@ -17,13 +17,42 @@ export type CircuitBreakerOptions = Readonly<{
   cooldownMs: number;
 }>;
 
+/** `fetch` settings passed through unchanged. An invalid value makes `fetch` fail. */
+export type FetchSettings = Readonly<{
+  redirect?: 'follow' | 'error' | 'manual';
+  credentials?: 'omit' | 'same-origin' | 'include';
+  cache?:
+    | 'default'
+    | 'no-store'
+    | 'reload'
+    | 'no-cache'
+    | 'force-cache'
+    | 'only-if-cached';
+  keepalive?: boolean;
+}>;
+
+const FETCH_SETTINGS = [
+  'redirect',
+  'credentials',
+  'cache',
+  'keepalive'
+] as const;
+
+export const pickFetchSettings = (options: FetchSettings): FetchSettings =>
+  Object.fromEntries(
+    FETCH_SETTINGS.flatMap((key) =>
+      options[key] === undefined ? [] : [[key, options[key]]]
+    )
+  );
+
 export type TrembitaInitOptions = Readonly<{
   endpoint: string;
   log?: Logger;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   circuitBreaker?: CircuitBreakerOptions;
-}>;
+}> &
+  FetchSettings;
 
 export const isOptionsObject = (value: unknown): boolean => {
   if (value === null) {
@@ -80,6 +109,7 @@ export const validateInitOptions = (
 
   return ok({
     endpoint: endpointResult.value,
+    ...pickFetchSettings(o),
     ...(typeof o.log === 'object' && o.log !== null ? { log: o.log } : {}),
     ...(typeof o.fetchImpl === 'function'
       ? { fetchImpl: o.fetchImpl as typeof fetch }

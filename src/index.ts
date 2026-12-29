@@ -17,6 +17,7 @@ export {
   isOptionsObject,
   type Logger,
   type CircuitBreakerOptions,
+  type FetchSettings,
   type TrembitaInitOptions
 } from './validate.js';
 export { HTTP_CREATED, HTTP_OK, DEFAULT_EXPECTED_CODES } from './constants.js';

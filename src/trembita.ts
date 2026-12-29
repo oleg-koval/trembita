@@ -10,8 +10,12 @@ import {
   type RetryFetchOptions
 } from './retryingFetch.js';
 import { appendQuery, joinEndpointPath } from './url.js';
-import type { CircuitBreakerOptions, Logger } from './validate.js';
-import { validateInitOptions } from './validate.js';
+import type {
+  CircuitBreakerOptions,
+  FetchSettings,
+  Logger
+} from './validate.js';
+import { pickFetchSettings, validateInitOptions } from './validate.js';
 
 export type TrembitaHttpResponse = Readonly<{
   statusCode: number;
@@ -35,7 +39,8 @@ export type TrembitaFetchOptions = Readonly<{
   signal?: AbortSignal;
   /** Retry this call only; `timeoutMs` covers all attempts and backoff. */
   retry?: RetryFetchOptions;
-}>;
+}> &
+  FetchSettings;
 
 export type TrembitaClient = Readonly<{
   endpoint: string;
@@ -231,7 +236,8 @@ const makeSend =
     fetchImpl: typeof fetch,
     log: Logger,
     defaultTimeoutMs: number | undefined,
-    circuitBreaker: CircuitBreakerState | undefined
+    circuitBreaker: CircuitBreakerState | undefined,
+    defaultSettings: FetchSettings
   ) =>
   async (
     options: TrembitaFetchOptions
@@ -258,7 +264,11 @@ const makeSend =
       fullUrl = appendQuery(fullUrl, query);
     }
 
-    const init = buildRequestInit(options);
+    const init: RequestInit = {
+      ...defaultSettings,
+      ...pickFetchSettings(options),
+      ...buildRequestInit(options)
+    };
     const { signal, didTimeout, cleanup } = buildSignal(
       options,
       defaultTimeoutMs
@@ -403,7 +413,14 @@ export const createTrembita = (
           openedUntilMs: undefined
         };
 
-  const send = makeSend(endpoint, fetchImpl, log, timeoutMs, circuitState);
+  const send = makeSend(
+    endpoint,
+    fetchImpl,
+    log,
+    timeoutMs,
+    circuitState,
+    pickFetchSettings(validated.value)
+  );
   const request = makeRequest(endpoint, send, log);
   return ok({
     endpoint,

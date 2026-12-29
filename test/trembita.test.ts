@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { inspect } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -1524,5 +1526,98 @@ describe('per-request retry', () => {
     expect(await run()).toMatchObject({ error: { kind: 'fetch_failed' } });
     expect(await run()).toMatchObject({ error: { kind: 'circuit_open' } });
     expect(fetchImpl).toHaveBeenCalledTimes(6);
+  });
+});
+
+describe('fetch settings', () => {
+  const respond = (): Promise<Response> =>
+    Promise.resolve(new Response('{"a":1}'));
+  const clientFor = (options: Readonly<Record<string, unknown>>) => {
+    const created = createTrembita({
+      endpoint: 'https://example.com/api',
+      ...options
+    });
+    if (!created.ok) {
+      expect.unreachable('client options are valid');
+    }
+    return created.value;
+  };
+
+  it('passes client defaults to every attempt and lets a request override them', async () => {
+    const fetchImpl = vi
+      .fn(respond)
+      .mockImplementationOnce(() =>
+        Promise.resolve(new Response('', { status: 503 }))
+      );
+    const client = clientFor({
+      fetchImpl,
+      redirect: 'error',
+      cache: 'no-store'
+    });
+
+    await client.request({
+      path: '/x',
+      redirect: 'manual',
+      credentials: 'include',
+      keepalive: true,
+      retry: { maxAttempts: 2, baseDelayMs: 0 }
+    });
+    await client.client({ path: '/x' });
+
+    const overridden = {
+      redirect: 'manual',
+      cache: 'no-store',
+      credentials: 'include',
+      keepalive: true
+    };
+    expect(getFetchMockArgs(fetchImpl, 0)[1]).toMatchObject(overridden);
+    expect(getFetchMockArgs(fetchImpl, 1)[1]).toMatchObject(overridden);
+    expect(getFetchMockArgs(fetchImpl, 2)[1]).toMatchObject({
+      redirect: 'error',
+      cache: 'no-store'
+    });
+  });
+
+  it('adds no keys to the fetch init when they are not set', async () => {
+    const fetchImpl = vi.fn(respond);
+    await clientFor({ fetchImpl }).request({ path: '/x', redirect: undefined });
+    expect(Object.keys(getFetchMockArgs(fetchImpl)[1] ?? {}).sort()).toEqual([
+      'body',
+      'headers',
+      'method'
+    ]);
+  });
+
+  it('never contacts the redirect target when redirect is error', async () => {
+    const paths: string[] = [];
+    const server = createServer((request, response) => {
+      paths.push(request.url ?? '');
+      if (request.url === '/from') {
+        response.writeHead(302, { location: '/to' }).end();
+      } else {
+        response.end('{"a":1}');
+      }
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    try {
+      const { port } = server.address() as AddressInfo;
+      const client = clientFor({
+        endpoint: `http://127.0.0.1:${String(port)}`
+      });
+
+      const blocked = await client.request({
+        path: '/from',
+        redirect: 'error'
+      });
+      expect(blocked).toMatchObject({ error: { kind: 'fetch_failed' } });
+      expect(paths).toEqual(['/from']);
+
+      const followed = await client.request({ path: '/from' });
+      expect(followed).toEqual({ ok: true, value: { a: 1 } });
+    } finally {
+      server.close();
+    }
   });
 });
