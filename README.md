@@ -55,9 +55,9 @@ What changes for your code:
 - **Retries are on by default** for methods such as `GET`, `PUT` and `DELETE`.
   When you turn them on, ky also follows the `Retry-After` header.
 - **There is no circuit breaker.** Add one separately if you need it.
-- **ky 1 does less.** It has no `totalTimeout`, and its `timeout` applies to each
-  attempt and doesn't cover reading the body. `.json(schema)` ignores the schema,
-  so validate the result yourself. It doesn't export `NetworkError` or
+- **ky 1 does less.** It has no `totalTimeout`, and its `timeout` applies to
+  each attempt and doesn't cover reading the body. `.json(schema)` ignores the
+  schema, so validate the result yourself. It doesn't export `NetworkError` or
   `SchemaValidationError`.
 
 For `@trembita/openapi`, keep the types that `openapi-typescript` generates and
