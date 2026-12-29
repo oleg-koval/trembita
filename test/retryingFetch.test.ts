@@ -147,6 +147,87 @@ describe('createRetryingFetch', () => {
   });
 });
 
+describe('createRetryingFetch with options that are not usable numbers', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('makes one attempt when maxAttempts is NaN', async () => {
+    const down = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('down'))
+      .mockResolvedValue(new Response(''));
+    const failing = createRetryingFetch(down, {
+      maxAttempts: Number.NaN,
+      baseDelayMs: 0
+    });
+    const rejected = expect(failing('https://example.test/x')).rejects.toThrow(
+      'down'
+    );
+    await vi.runAllTimersAsync();
+    await rejected;
+    expect(down).toHaveBeenCalledTimes(1);
+
+    const busy = vi.fn(() =>
+      Promise.resolve(new Response('', { status: 503 }))
+    );
+    const unavailable = createRetryingFetch(busy, {
+      maxAttempts: Number.NaN,
+      baseDelayMs: 0
+    });
+    expect((await unavailable('https://example.test/x')).status).toBe(503);
+    expect(busy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['NaN base delay', { baseDelayMs: Number.NaN }, 1_000],
+    [
+      'infinite base delay',
+      { baseDelayMs: Infinity, maxDelayMs: 5_000 },
+      1_000
+    ],
+    [
+      'delay longer than a timer can hold',
+      { baseDelayMs: 2 ** 40, maxDelayMs: 2 ** 40 },
+      2 ** 31 - 1
+    ]
+  ])('waits before the next attempt with a %s', async (_name, delays, wait) => {
+    const base = vi.fn(() =>
+      Promise.resolve(new Response('', { status: 503 }))
+    );
+    const pending = createRetryingFetch(base, {
+      maxAttempts: 2,
+      jitter: false,
+      ...delays
+    })('https://example.test/x');
+    await vi.advanceTimersByTimeAsync(wait - 1);
+    expect(base).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(base).toHaveBeenCalledTimes(2);
+    await pending;
+  });
+
+  it('keeps retrying with Infinity until the signal is aborted', async () => {
+    const base = vi.fn(() => Promise.reject(new TypeError('down')));
+    const controller = new AbortController();
+    const rejected = expect(
+      createRetryingFetch(base, {
+        maxAttempts: Infinity,
+        baseDelayMs: 100,
+        maxDelayMs: 100,
+        jitter: false
+      })('https://example.test/x', { signal: controller.signal })
+    ).rejects.toThrow('stop');
+    await vi.advanceTimersByTimeAsync(1_000);
+    controller.abort(new Error('stop'));
+    await rejected;
+    expect(base).toHaveBeenCalledTimes(11);
+  });
+});
+
 describe('createRetryingFetch abort handling', () => {
   const url = 'https://example.test/x';
   const slowBackoff = { maxAttempts: 3, baseDelayMs: 1000, jitter: false };
