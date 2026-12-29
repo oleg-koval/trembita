@@ -255,7 +255,13 @@ describe('createRetryingFetch abort handling', () => {
   });
 
   it('rejects with the signal reason when aborted during status backoff', async () => {
-    const discarded = new Response('', { status: 503 });
+    let timersAtCancel: number | undefined;
+    const body = new ReadableStream({
+      cancel() {
+        timersAtCancel = vi.getTimerCount();
+      }
+    });
+    const discarded = new Response(body, { status: 503 });
     const base = vi.fn(() => Promise.resolve(discarded));
     const controller = new AbortController();
     const reason = new Error('stop');
@@ -264,10 +270,11 @@ describe('createRetryingFetch abort handling', () => {
     });
     const settled = expect(pending).rejects.toBe(reason);
     await vi.advanceTimersByTimeAsync(10);
-    const cancelledDuringBackoff = discarded.bodyUsed;
+    const timersDuringBackoff = vi.getTimerCount();
     controller.abort(reason);
     await settled;
-    expect(cancelledDuringBackoff).toBe(true);
+    expect(timersAtCancel).toBe(0);
+    expect(timersDuringBackoff).toBe(1);
     expect(base).toHaveBeenCalledTimes(1);
     expect(vi.getTimerCount()).toBe(0);
   });
