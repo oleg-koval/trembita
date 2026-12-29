@@ -337,3 +337,116 @@ describe('createRetryingFetch abort handling', () => {
     );
   });
 });
+describe('createRetryingFetch discarded response body cancellation', () => {
+  const url = 'https://example.test/x';
+
+  it('cancels every discarded response body and leaves the last response for the caller', async () => {
+    const cancels = [vi.fn(), vi.fn(), vi.fn()];
+    const makeResponse = (index: number): Response =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              new TextEncoder().encode(`attempt-${String(index)}`)
+            );
+          },
+          cancel: cancels[index]
+        }),
+        { status: 503 }
+      );
+
+    let call = 0;
+    const base = vi.fn(() => Promise.resolve(makeResponse(call++)));
+    const fetchImpl = createRetryingFetch(base, {
+      maxAttempts: 3,
+      baseDelayMs: 0,
+      jitter: false
+    });
+
+    const res = await fetchImpl(url);
+    expect(res.status).toBe(503);
+    expect(cancels[0]).toHaveBeenCalledTimes(1);
+    expect(cancels[1]).toHaveBeenCalledTimes(1);
+    expect(cancels[2]).not.toHaveBeenCalled();
+    expect(res.body?.locked).toBe(false);
+    await res.body?.cancel();
+  });
+
+  it('cancels the discarded body before waiting for backoff', async () => {
+    vi.useFakeTimers();
+    try {
+      const cancel = vi.fn();
+      const base = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(new ReadableStream({ cancel }), { status: 503 })
+        )
+        .mockResolvedValueOnce(new Response('ok', { status: 200 }));
+
+      const fetchImpl = createRetryingFetch(base, {
+        maxAttempts: 2,
+        baseDelayMs: 1000,
+        jitter: false
+      });
+
+      const pending = fetchImpl(url);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(base).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1000);
+      const res = await pending;
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('ok');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores rejections from body.cancel() without affecting the retry outcome', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const stream = new ReadableStream({
+        cancel() {
+          return Promise.reject(new Error('cancel boom'));
+        }
+      });
+      const base = vi
+        .fn()
+        .mockResolvedValueOnce(new Response(stream, { status: 503 }))
+        .mockResolvedValueOnce(new Response('ok', { status: 200 }));
+
+      const fetchImpl = createRetryingFetch(base, {
+        maxAttempts: 2,
+        baseDelayMs: 0,
+        jitter: false
+      });
+
+      const res = await fetchImpl(url);
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe('ok');
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('handles responses without a body', async () => {
+    const base = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(new Response('ok', { status: 200 }));
+
+    const fetchImpl = createRetryingFetch(base, {
+      maxAttempts: 2,
+      baseDelayMs: 0,
+      jitter: false
+    });
+
+    const res = await fetchImpl(url);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe('ok');
+    expect(base).toHaveBeenCalledTimes(2);
+  });
+});
