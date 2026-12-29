@@ -325,6 +325,10 @@ outcome per call, taken after the last attempt. Retrying a `POST` or another
 non-idempotent method can duplicate side effects. If `fetchImpl` is already
 wrapped with `createRetryingFetch`, `retry` multiplies the attempts.
 
+`maxAttempts: Infinity` retries until success, so set `timeoutMs` or `signal`
+with it. `NaN`, for example from a missing environment variable, means one
+attempt.
+
 ## Guides and examples
 
 - [Quick start](./QUICK_START.md): install, first request and common patterns.
