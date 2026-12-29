@@ -118,19 +118,37 @@ const resolveQuery = (
   | Readonly<Record<string, string | number | boolean | null | undefined>>
   | undefined => options.qs ?? options.query;
 
-const buildRequestInit = (options: TrembitaFetchOptions): RequestInit => {
+const serializeBody = (
+  body: unknown
+): Result<string | undefined, TrembitaSendError> => {
+  if (body === undefined || typeof body === 'string') {
+    return ok(body);
+  }
+  try {
+    // A function or symbol gives undefined, which would send an empty body.
+    const text = JSON.stringify(body) as string | undefined;
+    if (text !== undefined) {
+      return ok(text);
+    }
+  } catch {
+    /* circular value, BigInt, or a toJSON that throws */
+  }
+  return err({
+    kind: 'invalid_request_options',
+    reason: 'unserializable_body'
+  });
+};
+
+const buildRequestInit = (
+  options: TrembitaFetchOptions,
+  body: string | undefined
+): RequestInit => {
   const method =
     options.method ?? (options.body !== undefined ? 'POST' : 'GET');
   const headers = new Headers(options.headers);
   if (options.body !== undefined && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  const body =
-    options.body === undefined
-      ? undefined
-      : typeof options.body === 'string'
-        ? options.body
-        : JSON.stringify(options.body);
   return { method, headers, body };
 };
 
@@ -290,6 +308,10 @@ const makeSend =
         reason: 'invalid_max_response_bytes'
       });
     }
+    const requestBody = serializeBody(options.body);
+    if (!requestBody.ok) {
+      return requestBody;
+    }
     if (circuitBreaker !== undefined) {
       const retryAfterMs = isCircuitOpen(circuitBreaker);
       if (retryAfterMs !== undefined) {
@@ -311,7 +333,7 @@ const makeSend =
     const init: RequestInit = {
       ...defaultSettings,
       ...pickFetchSettings(options),
-      ...buildRequestInit(options)
+      ...buildRequestInit(options, requestBody.value)
     };
     const { signal, didTimeout, cleanup } = buildSignal(
       options,
