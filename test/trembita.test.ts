@@ -1774,3 +1774,40 @@ describe('maxResponseBytes', () => {
     }
   );
 });
+
+describe('unserializable request bodies', () => {
+  const circular: Record<string, unknown> = {};
+  circular.self = circular;
+
+  it.each([
+    ['BigInt', { n: 1n }],
+    ['circular', circular],
+    ['function', () => undefined]
+  ])(
+    'returns an error for a %s body, sends nothing and leaves the breaker closed',
+    async (_name, body) => {
+      const fetchImpl = vi.fn(() => Promise.resolve(new Response('{"id":1}')));
+      const created = createTrembita({
+        endpoint: 'https://api.example.test',
+        fetchImpl,
+        circuitBreaker: { failureThreshold: 1, cooldownMs: 60_000 }
+      });
+      if (!created.ok) throw new Error(created.error.kind);
+
+      expect(
+        await created.value.request({ path: '/', method: 'POST', body })
+      ).toEqual({
+        ok: false,
+        error: {
+          kind: 'invalid_request_options',
+          reason: 'unserializable_body'
+        }
+      });
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(await created.value.request({ path: '/' })).toEqual({
+        ok: true,
+        value: { id: 1 }
+      });
+    }
+  );
+});

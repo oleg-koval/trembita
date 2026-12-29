@@ -3,6 +3,27 @@ import type { StandardSchemaV1 } from '../src/standardSchema.js';
 import { validateStandardSchema } from '../src/standardSchema.js';
 
 describe('validateStandardSchema', () => {
+  it.each([
+    [
+      'throws',
+      () => {
+        throw new Error('boom');
+      }
+    ],
+    ['rejects', () => Promise.reject(new Error('boom'))]
+  ])('returns err when validate %s', async (_name, validate) => {
+    const schema: StandardSchemaV1<string> = {
+      '~standard': { version: 1, vendor: 'test', validate }
+    };
+    expect(await validateStandardSchema('x', schema)).toEqual({
+      ok: false,
+      error: {
+        kind: 'validation_failed',
+        issues: [{ message: 'schema_validate_threw' }]
+      }
+    });
+  });
+
   it('returns ok when validate returns value', async () => {
     const schema: StandardSchemaV1<string> = {
       '~standard': {

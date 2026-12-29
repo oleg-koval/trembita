@@ -65,7 +65,15 @@ export const validateStandardSchema = async <Output>(
   }
 
   const validateFn = (std as StandardSchemaV1<Output>['~standard']).validate;
-  const raw: unknown = await Promise.resolve(validateFn(value));
+  let raw: unknown;
+  try {
+    raw = await validateFn(value);
+  } catch {
+    return err({
+      kind: 'validation_failed',
+      issues: [{ message: 'schema_validate_threw' }]
+    });
+  }
 
   if (typeof raw === 'object' && raw !== null && 'issues' in raw) {
     const issuesField = (raw as { readonly issues?: unknown }).issues;

@@ -18,7 +18,11 @@ export type TrembitaSendError =
     }>
   | Readonly<{
       kind: 'invalid_request_options';
-      reason: 'missing_path' | 'path_not_string' | 'invalid_max_response_bytes';
+      reason:
+        | 'missing_path'
+        | 'path_not_string'
+        | 'invalid_max_response_bytes'
+        | 'unserializable_body';
     }>;
 
 export type StandardSchemaIssue = Readonly<{

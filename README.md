@@ -17,6 +17,11 @@ Have an OpenAPI document? [`@trembita/openapi`](#openapi-client) adds typed
 paths and lets you set the timeout, retries and response schema for each
 operation.
 
+> **Status: fixes only.** Trembita is maintained for the author's own use. Bugs
+> and security problems get fixed, but no new features are planned. For a
+> general purpose client, look at [`ky`](https://github.com/sindresorhus/ky)
+> first.
+
 [Install](#install) · [Example](#example) · [OpenAPI client](#openapi-client) ·
 [When to use something else](#when-to-use-something-else) ·
 [Error handling](#error-handling) · [API reference](#api-reference) ·
@@ -87,6 +92,8 @@ if (repo.ok) {
 
 - `timeoutMs` covers the whole call, including every retry and the waits between
   them.
+- Retries wait for the exponential backoff you configure. A `Retry-After` header
+  from the server is ignored.
 - Without a schema, `github.value.request(...)` returns the body as `unknown`.
 - Values are inserted into `path` as given. Encode untrusted ones with
   `encodeURIComponent` and reject `.` and `..`, which encoding leaves unchanged.
@@ -183,16 +190,16 @@ From `createTrembita`:
 
 From requests:
 
-| `error.kind`              | When                                                           |
-| ------------------------- | -------------------------------------------------------------- |
-| `invalid_request_options` | Missing or invalid `path`/`url`, or invalid `maxResponseBytes` |
-| `fetch_failed`            | Network error (DNS, connection reset) or aborted request       |
-| `timeout`                 | Request exceeded configured timeout                            |
-| `circuit_open`            | Circuit breaker is open; request short-circuited               |
-| `invalid_json`            | Response body is not valid JSON                                |
-| `response_too_large`      | Response body is larger than `maxResponseBytes`                |
-| `unexpected_status`       | HTTP status not in `expectedCodes`                             |
-| `validation_failed`       | Body rejected by the schema (validation helpers only)          |
+| `error.kind`              | When                                                                                                     |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `invalid_request_options` | Missing or invalid `path`/`url`, invalid `maxResponseBytes`, or a `body` that cannot be turned into JSON |
+| `fetch_failed`            | Network error (DNS, connection reset) or aborted request                                                 |
+| `timeout`                 | Request exceeded configured timeout                                                                      |
+| `circuit_open`            | Circuit breaker is open; request short-circuited                                                         |
+| `invalid_json`            | Response body is not valid JSON                                                                          |
+| `response_too_large`      | Response body is larger than `maxResponseBytes`                                                          |
+| `unexpected_status`       | HTTP status not in `expectedCodes`                                                                       |
+| `validation_failed`       | Body rejected by the schema, or the schema threw (validation helpers only)                               |
 
 ## API reference
 
