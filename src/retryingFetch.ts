@@ -68,6 +68,14 @@ export type RetryFetchOptions = Readonly<{
 const shouldRetryStatus = (status: number, codes: readonly number[]): boolean =>
   codes.includes(status);
 
+const cancelResponseBody = async (response: Response): Promise<void> => {
+  try {
+    await response.body?.cancel();
+  } catch {
+    // Best-effort cleanup of a discarded response; ignore cancel errors.
+  }
+};
+
 /**
  * Wrap `fetch` with bounded retries + exponential backoff (with optional jitter).
  *
@@ -104,6 +112,7 @@ export const createRetryingFetch = (
           attempt < maxAttempts - 1 &&
           shouldRetryStatus(response.status, statusCodes);
         if (retryable) {
+          await cancelResponseBody(response);
           const delayMs = computeBackoffMs(
             attempt,
             baseDelayMs,
