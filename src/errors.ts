@@ -3,7 +3,8 @@ export type TrembitaInitError =
   | Readonly<{ kind: 'options_not_object' }>
   | Readonly<{ kind: 'missing_endpoint' }>
   | Readonly<{ kind: 'endpoint_not_string' }>
-  | Readonly<{ kind: 'endpoint_invalid_url'; reason: 'protocol' | 'parse' }>;
+  | Readonly<{ kind: 'endpoint_invalid_url'; reason: 'protocol' | 'parse' }>
+  | Readonly<{ kind: 'invalid_max_response_bytes' }>;
 
 export type TrembitaSendError =
   | Readonly<{ kind: 'fetch_failed'; cause: unknown }>
@@ -11,8 +12,13 @@ export type TrembitaSendError =
   | Readonly<{ kind: 'circuit_open'; retryAfterMs: number }>
   | Readonly<{ kind: 'invalid_json'; cause: unknown }>
   | Readonly<{
+      kind: 'response_too_large';
+      maxResponseBytes: number;
+      statusCode: number;
+    }>
+  | Readonly<{
       kind: 'invalid_request_options';
-      reason: 'missing_path' | 'path_not_string';
+      reason: 'missing_path' | 'path_not_string' | 'invalid_max_response_bytes';
     }>;
 
 export type StandardSchemaIssue = Readonly<{

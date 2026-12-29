@@ -56,7 +56,7 @@
     "benchmark:validation": "npm run build && node ./scripts/benchmark-validation.mjs"
   },
   "peerDependencies": {
-    "trembita": "^2.6.0"
+    "trembita": "^2.7.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

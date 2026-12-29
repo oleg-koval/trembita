@@ -51,8 +51,14 @@ export type TrembitaInitOptions = Readonly<{
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   circuitBreaker?: CircuitBreakerOptions;
+  /** Largest response body to accept, in bytes after decompression. */
+  maxResponseBytes?: number;
 }> &
   FetchSettings;
+
+// Rejected instead of ignored: a limit that silently does nothing is unsafe.
+export const isByteLimit = (value: unknown): value is number | undefined =>
+  value === undefined || (Number.isSafeInteger(value) && Number(value) >= 0);
 
 export const isOptionsObject = (value: unknown): boolean => {
   if (value === null) {
@@ -81,6 +87,10 @@ export const validateInitOptions = (
   const endpointResult = validateHttpEndpoint(o.endpoint);
   if (!endpointResult.ok) {
     return endpointResult;
+  }
+  const { maxResponseBytes } = o;
+  if (!isByteLimit(maxResponseBytes)) {
+    return err({ kind: 'invalid_max_response_bytes' });
   }
 
   const timeoutMs =
@@ -115,6 +125,7 @@ export const validateInitOptions = (
       ? { fetchImpl: o.fetchImpl as typeof fetch }
       : {}),
     ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+    ...(maxResponseBytes !== undefined ? { maxResponseBytes } : {}),
     ...(failureThreshold !== undefined && cooldownMs !== undefined
       ? {
           circuitBreaker: {

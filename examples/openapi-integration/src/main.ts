@@ -30,6 +30,7 @@ const describeFailure = (error: Failure): string => {
     case 'options_not_object':
     case 'missing_endpoint':
     case 'endpoint_not_string':
+    case 'invalid_max_response_bytes':
       return error.kind;
     case 'endpoint_invalid_url':
       return `invalid endpoint (${error.reason})`;
@@ -45,6 +46,8 @@ const describeFailure = (error: Failure): string => {
       return `circuit open for ${String(error.retryAfterMs)} ms`;
     case 'invalid_json':
       return 'response is not valid JSON';
+    case 'response_too_large':
+      return `response is larger than ${String(error.maxResponseBytes)} bytes`;
     case 'unexpected_status':
       return `HTTP ${String(error.statusCode)}`;
     case 'validation_failed':

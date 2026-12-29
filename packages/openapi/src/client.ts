@@ -210,6 +210,8 @@ export type OpenapiClientOptions<Paths extends PathRecord> = Readonly<{
   log?: Logger;
   timeoutMs?: number;
   circuitBreaker?: CircuitBreakerOptions;
+  /** Largest response body to accept, in bytes after decompression. */
+  maxResponseBytes?: number;
   policies?: OpenapiPolicyMap<Paths>;
   responseSchemas?: OpenapiResponseSchemaMap<Paths>;
   onValidation?: (event: OpenapiValidationEvent) => void;

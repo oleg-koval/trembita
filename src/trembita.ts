@@ -15,7 +15,11 @@ import type {
   FetchSettings,
   Logger
 } from './validate.js';
-import { pickFetchSettings, validateInitOptions } from './validate.js';
+import {
+  isByteLimit,
+  pickFetchSettings,
+  validateInitOptions
+} from './validate.js';
 
 export type TrembitaHttpResponse = Readonly<{
   statusCode: number;
@@ -39,6 +43,8 @@ export type TrembitaFetchOptions = Readonly<{
   signal?: AbortSignal;
   /** Retry this call only; `timeoutMs` covers all attempts and backoff. */
   retry?: RetryFetchOptions;
+  /** Largest response body to accept, in bytes after decompression. */
+  maxResponseBytes?: number;
 }> &
   FetchSettings;
 
@@ -206,6 +212,37 @@ const registerSuccess = (state: CircuitBreakerState): void => {
   state.openedUntilMs = undefined;
 };
 
+/** Stops reading as soon as the limit is passed. */
+const readBody = async (
+  response: Response,
+  maxResponseBytes: number | undefined
+): Promise<Result<string, TrembitaSendError>> => {
+  if (maxResponseBytes === undefined || response.body === null) {
+    return ok(await response.text());
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let received = 0;
+  let text = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      return ok(text + decoder.decode());
+    }
+    received += value.byteLength;
+    if (received > maxResponseBytes) {
+      // Not awaited: a stream that is slow to cancel must not delay the result.
+      reader.cancel().catch(() => undefined);
+      return err({
+        kind: 'response_too_large',
+        maxResponseBytes,
+        statusCode: response.status
+      });
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+};
+
 const parseResponseBody = (
   text: string,
   contentType: string | null,
@@ -237,7 +274,8 @@ const makeSend =
     log: Logger,
     defaultTimeoutMs: number | undefined,
     circuitBreaker: CircuitBreakerState | undefined,
-    defaultSettings: FetchSettings
+    defaultSettings: FetchSettings,
+    defaultMaxResponseBytes: number | undefined
   ) =>
   async (
     options: TrembitaFetchOptions
@@ -245,6 +283,12 @@ const makeSend =
     const pathResult = resolvePath(options);
     if (!pathResult.ok) {
       return pathResult;
+    }
+    if (!isByteLimit(options.maxResponseBytes)) {
+      return err({
+        kind: 'invalid_request_options',
+        reason: 'invalid_max_response_bytes'
+      });
     }
     if (circuitBreaker !== undefined) {
       const retryAfterMs = isCircuitOpen(circuitBreaker);
@@ -292,9 +336,25 @@ const makeSend =
           ? fetchImpl
           : createRetryingFetch(fetchImpl, options.retry);
       const response = await send(fullUrl, init);
-      const text = await response.text();
+      const maxResponseBytes =
+        options.maxResponseBytes ?? defaultMaxResponseBytes;
+      const textResult = await readBody(response, maxResponseBytes);
+      if (!textResult.ok) {
+        if (circuitBreaker !== undefined) {
+          registerFailure(circuitBreaker);
+        }
+        callLog(log, 'error', 'request:response_too_large', {
+          endpoint,
+          path: pathResult.value,
+          statusCode: response.status,
+          durationMs: Date.now() - startedAtMs,
+          maxResponseBytes,
+          errorKind: textResult.error.kind
+        });
+        return textResult;
+      }
       const bodyResult = parseResponseBody(
-        text,
+        textResult.value,
         response.headers.get('content-type'),
         !(options.expectedCodes ?? DEFAULT_EXPECTED_CODES).includes(
           response.status
@@ -401,7 +461,8 @@ export const createTrembita = (
     fetchImpl = globalThis.fetch,
     log = {},
     timeoutMs,
-    circuitBreaker
+    circuitBreaker,
+    maxResponseBytes
   } = validated.value;
 
   const circuitState =
@@ -419,7 +480,8 @@ export const createTrembita = (
     log,
     timeoutMs,
     circuitState,
-    pickFetchSettings(validated.value)
+    pickFetchSettings(validated.value),
+    maxResponseBytes
   );
   const request = makeRequest(endpoint, send, log);
   return ok({

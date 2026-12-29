@@ -204,6 +204,7 @@ await api.request({
 | `fetch_failed`            | Network error (DNS, connection reset, etc) |
 | `timeout`                 | Request exceeded `timeoutMs`               |
 | `circuit_open`            | Circuit breaker is protecting the service  |
+| `response_too_large`      | Body is larger than `maxResponseBytes`     |
 | `invalid_json`            | Response body isn't valid JSON             |
 | `unexpected_status`       | HTTP status not in `expectedCodes`         |
 
