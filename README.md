@@ -172,25 +172,27 @@ Every operation returns a `Result<T, E>`: either `{ ok: true, value }` or
 
 From `createTrembita`:
 
-| `error.kind`           | When                                          |
-| ---------------------- | --------------------------------------------- |
-| `missing_options`      | No options passed to `createTrembita`         |
-| `options_not_object`   | Options is not an object                      |
-| `missing_endpoint`     | `endpoint` field is missing                   |
-| `endpoint_not_string`  | `endpoint` is not a string                    |
-| `endpoint_invalid_url` | `endpoint` URL cannot be parsed or bad scheme |
+| `error.kind`                 | When                                                  |
+| ---------------------------- | ----------------------------------------------------- |
+| `missing_options`            | No options passed to `createTrembita`                 |
+| `options_not_object`         | Options is not an object                              |
+| `missing_endpoint`           | `endpoint` field is missing                           |
+| `endpoint_not_string`        | `endpoint` is not a string                            |
+| `endpoint_invalid_url`       | `endpoint` URL cannot be parsed or bad scheme         |
+| `invalid_max_response_bytes` | `maxResponseBytes` is not a whole number of 0 or more |
 
 From requests:
 
-| `error.kind`              | When                                                     |
-| ------------------------- | -------------------------------------------------------- |
-| `invalid_request_options` | Missing or invalid `path`/`url` in request               |
-| `fetch_failed`            | Network error (DNS, connection reset) or aborted request |
-| `timeout`                 | Request exceeded configured timeout                      |
-| `circuit_open`            | Circuit breaker is open; request short-circuited         |
-| `invalid_json`            | Response body is not valid JSON                          |
-| `unexpected_status`       | HTTP status not in `expectedCodes`                       |
-| `validation_failed`       | Body rejected by the schema (validation helpers only)    |
+| `error.kind`              | When                                                           |
+| ------------------------- | -------------------------------------------------------------- |
+| `invalid_request_options` | Missing or invalid `path`/`url`, or invalid `maxResponseBytes` |
+| `fetch_failed`            | Network error (DNS, connection reset) or aborted request       |
+| `timeout`                 | Request exceeded configured timeout                            |
+| `circuit_open`            | Circuit breaker is open; request short-circuited               |
+| `invalid_json`            | Response body is not valid JSON                                |
+| `response_too_large`      | Response body is larger than `maxResponseBytes`                |
+| `unexpected_status`       | HTTP status not in `expectedCodes`                             |
+| `validation_failed`       | Body rejected by the schema (validation helpers only)          |
 
 ## API reference
 
@@ -203,18 +205,24 @@ package — see [packages/openapi/README.md](packages/openapi/README.md).
 
 Creates a client bound to a base URL.
 
-| Option           | Type                                               | Default            | Description                          |
-| ---------------- | -------------------------------------------------- | ------------------ | ------------------------------------ |
-| `endpoint`       | `string` (required)                                | —                  | Base URL for all requests            |
-| `fetchImpl`      | `typeof fetch`                                     | `globalThis.fetch` | Custom fetch for testing             |
-| `log`            | `Logger`                                           | no-op logger       | Logger with `trace`..`error`.        |
-| `timeoutMs`      | `number`                                           | —                  | Default timeout for requests         |
-| `circuitBreaker` | `{ failureThreshold: number; cooldownMs: number }` | —                  | Optional consecutive-failure breaker |
+| Option             | Type                                               | Default            | Description                          |
+| ------------------ | -------------------------------------------------- | ------------------ | ------------------------------------ |
+| `endpoint`         | `string` (required)                                | —                  | Base URL for all requests            |
+| `fetchImpl`        | `typeof fetch`                                     | `globalThis.fetch` | Custom fetch for testing             |
+| `log`              | `Logger`                                           | no-op logger       | Logger with `trace`..`error`.        |
+| `timeoutMs`        | `number`                                           | —                  | Default timeout for requests         |
+| `circuitBreaker`   | `{ failureThreshold: number; cooldownMs: number }` | —                  | Optional consecutive-failure breaker |
+| `maxResponseBytes` | `number`                                           | — (no limit)       | Largest response body to accept      |
 
 `redirect`, `credentials`, `cache` and `keepalive` are also accepted and become
 the default for every request. For server-side calls to a fixed host, consider
 `redirect: 'error'`: a redirect then returns `fetch_failed` instead of sending
 the request to another address.
+
+Set `maxResponseBytes` when you call an API you do not control. Trembita stops
+reading once the limit is passed and returns `response_too_large`, for error
+statuses too. The limit counts bytes after decompression. The circuit breaker
+counts it as a failure.
 
 Returns `Result<TrembitaClient, TrembitaInitError>`.
 
@@ -223,15 +231,16 @@ Returns `Result<TrembitaClient, TrembitaInitError>`.
 Logging is opt-in: without `log`, trembita writes nothing to the console. With
 it, each event calls the method for its level as `method(event, details)`:
 
-| Event                       | Level   | Fields in `details`                                         |
-| --------------------------- | ------- | ----------------------------------------------------------- |
-| `request:start`             | `debug` | `endpoint`, `path`, `method`, `headers`                     |
-| `request:success`           | `info`  | `endpoint`, `path`, `statusCode`, `durationMs`              |
-| `request:unexpected_status` | `warn`  | `endpoint`, `path`, `statusCode`, `expectedCodes`           |
-| `request:circuit_open`      | `warn`  | `endpoint`, `path`, `retryAfterMs`                          |
-| `request:fetch_failed`      | `error` | `endpoint`, `path`, `durationMs`, `errorKind`               |
-| `request:invalid_json`      | `error` | `endpoint`, `path`, `statusCode`, `durationMs`, `errorKind` |
-| `request:timeout`           | `error` | `endpoint`, `path`, `durationMs`, `timeoutMs`               |
+| Event                        | Level   | Fields in `details`                                                             |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------- |
+| `request:start`              | `debug` | `endpoint`, `path`, `method`, `headers`                                         |
+| `request:success`            | `info`  | `endpoint`, `path`, `statusCode`, `durationMs`                                  |
+| `request:unexpected_status`  | `warn`  | `endpoint`, `path`, `statusCode`, `expectedCodes`                               |
+| `request:circuit_open`       | `warn`  | `endpoint`, `path`, `retryAfterMs`                                              |
+| `request:fetch_failed`       | `error` | `endpoint`, `path`, `durationMs`, `errorKind`                                   |
+| `request:invalid_json`       | `error` | `endpoint`, `path`, `statusCode`, `durationMs`, `errorKind`                     |
+| `request:response_too_large` | `error` | `endpoint`, `path`, `statusCode`, `durationMs`, `maxResponseBytes`, `errorKind` |
+| `request:timeout`            | `error` | `endpoint`, `path`, `durationMs`, `timeoutMs`                                   |
 
 - `request:success` means a response was received and parsed, whatever its
   status. It also fires before `request:unexpected_status`.
@@ -292,21 +301,22 @@ OpenAPI-shaped call sites:
 
 ### Request options
 
-| Option          | Type                          | Default                  |
-| --------------- | ----------------------------- | ------------------------ |
-| `path` or `url` | `string`                      | — (required)             |
-| `method`        | `string`                      | `GET` / `POST` with body |
-| `headers`       | `Record<string, string>`      | `{}`                     |
-| `query` or `qs` | `Record<string, string\|...>` | —                        |
-| `body`          | `unknown`                     | —                        |
-| `expectedCodes` | `number[]`                    | `[200, 201]`             |
-| `timeoutMs`     | `number`                      | init `timeoutMs`         |
-| `signal`        | `AbortSignal`                 | —                        |
-| `retry`         | `RetryFetchOptions`           | — (single attempt)       |
-| `redirect`      | `follow`, `error`, `manual`   | init value, then `fetch` |
-| `credentials`   | as in `fetch`                 | init value, then `fetch` |
-| `cache`         | as in `fetch`                 | init value, then `fetch` |
-| `keepalive`     | `boolean`                     | init value, then `fetch` |
+| Option             | Type                          | Default                  |
+| ------------------ | ----------------------------- | ------------------------ |
+| `path` or `url`    | `string`                      | — (required)             |
+| `method`           | `string`                      | `GET` / `POST` with body |
+| `headers`          | `Record<string, string>`      | `{}`                     |
+| `query` or `qs`    | `Record<string, string\|...>` | —                        |
+| `body`             | `unknown`                     | —                        |
+| `expectedCodes`    | `number[]`                    | `[200, 201]`             |
+| `timeoutMs`        | `number`                      | init `timeoutMs`         |
+| `signal`           | `AbortSignal`                 | —                        |
+| `retry`            | `RetryFetchOptions`           | — (single attempt)       |
+| `maxResponseBytes` | `number`                      | init `maxResponseBytes`  |
+| `redirect`         | `follow`, `error`, `manual`   | init value, then `fetch` |
+| `credentials`      | as in `fetch`                 | init value, then `fetch` |
+| `cache`            | as in `fetch`                 | init value, then `fetch` |
+| `keepalive`        | `boolean`                     | init value, then `fetch` |
 
 `retry` applies to that call only and takes the same options as
 `createRetryingFetch`:

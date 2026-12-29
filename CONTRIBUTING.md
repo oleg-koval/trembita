@@ -45,7 +45,7 @@ config publishes **two** packages from one run:
 **Consumers**
 
 - Install **`trembita`** and **`@trembita/openapi`** together; the OpenAPI
-  package declares **`trembita` ^2.6.0** as a **peer dependency** (dev-time link
+  package declares **`trembita` ^2.7.0** as a **peer dependency** (dev-time link
   in this repo uses **`file:../..`**).
 
 ## Versions

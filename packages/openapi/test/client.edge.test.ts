@@ -85,6 +85,19 @@ describe('createOpenapiClient edge cases', () => {
     }
   });
 
+  it('applies maxResponseBytes to every request', async () => {
+    const created = createOpenapiClient<edgePaths>({
+      endpoint: 'https://api.example.test',
+      fetchImpl: () => Promise.resolve(new Response('{"id":"a"}')),
+      maxResponseBytes: 4
+    });
+    if (!created.ok) expect.unreachable('client options are valid');
+
+    expect(
+      await created.value.GET('/users/{userId}', { params: { userId: 'a' } })
+    ).toMatchObject({ error: { kind: 'response_too_large' } });
+  });
+
   it('passes fetch settings to every request', async () => {
     const fetchImpl = vi.fn<typeof fetch>(() =>
       Promise.resolve(new Response('{}', { status: 200 }))

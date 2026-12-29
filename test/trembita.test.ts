@@ -1621,3 +1621,156 @@ describe('fetch settings', () => {
     }
   });
 });
+
+describe('maxResponseBytes', () => {
+  // 'é' is one character but two bytes, so this body is 10 bytes long.
+  const body = new TextEncoder().encode('{"a":"é"}');
+  const streamed = (
+    status = 200,
+    cancel: () => void | Promise<void> = () => undefined
+  ) => {
+    let sent = 0;
+    return new Response(
+      new ReadableStream<Uint8Array>(
+        {
+          pull: (controller) => {
+            if (sent === body.length) {
+              controller.close();
+              return;
+            }
+            sent += 1;
+            controller.enqueue(body.slice(sent - 1, sent));
+          },
+          cancel
+        },
+        { highWaterMark: 0 }
+      ),
+      { status }
+    );
+  };
+  const clientFor = (options: Readonly<Record<string, unknown>>) => {
+    const created = createTrembita({
+      endpoint: 'https://example.com/api',
+      fetchImpl: () => Promise.resolve(streamed()),
+      ...options
+    });
+    if (!created.ok) {
+      expect.unreachable('client options are valid');
+    }
+    return created.value;
+  };
+
+  it('accepts a chunked body of exactly the limit and rejects one byte more', async () => {
+    expect(body).toHaveLength(10);
+    const client = clientFor({ maxResponseBytes: 10 });
+    expect(await client.request({ path: '/x' })).toEqual({
+      ok: true,
+      value: { a: 'é' }
+    });
+    expect(await client.request({ path: '/x', maxResponseBytes: 9 })).toEqual({
+      ok: false,
+      error: {
+        kind: 'response_too_large',
+        maxResponseBytes: 9,
+        statusCode: 200
+      }
+    });
+  });
+
+  it('cancels the stream, without waiting for it, on error statuses too', async () => {
+    const cancel = vi
+      .fn<() => Promise<void>>()
+      .mockRejectedValueOnce(new Error('cancel failed'))
+      .mockReturnValueOnce(new Promise(() => undefined));
+    const client = clientFor({
+      maxResponseBytes: 4,
+      fetchImpl: () => Promise.resolve(streamed(500, cancel))
+    });
+    for (const calls of [1, 2]) {
+      expect(await client.request({ path: '/x' })).toMatchObject({
+        error: { kind: 'response_too_large', statusCode: 500 }
+      });
+      expect(cancel).toHaveBeenCalledTimes(calls);
+    }
+  });
+
+  it('accepts a response without a body when the limit is 0', async () => {
+    const client = clientFor({
+      maxResponseBytes: 0,
+      fetchImpl: () => Promise.resolve(new Response(null, { status: 204 }))
+    });
+    expect(await client.client({ path: '/x' })).toMatchObject({
+      ok: true,
+      value: { statusCode: 204, body: undefined }
+    });
+  });
+
+  it('logs the failure and counts it in the circuit breaker', async () => {
+    const error = vi.fn();
+    const client = clientFor({
+      maxResponseBytes: 1,
+      log: { error },
+      circuitBreaker: { failureThreshold: 1, cooldownMs: 1_000 }
+    });
+    await client.request({ path: '/x' });
+    expect(error).toHaveBeenCalledExactlyOnceWith(
+      'request:response_too_large',
+      {
+        endpoint: 'https://example.com/api',
+        path: '/x',
+        statusCode: 200,
+        durationMs: expect.any(Number) as number,
+        maxResponseBytes: 1,
+        errorKind: 'response_too_large'
+      }
+    );
+    expect(await client.request({ path: '/x' })).toMatchObject({
+      error: { kind: 'circuit_open' }
+    });
+  });
+
+  it('returns timeout when a body within the limit stalls', async () => {
+    const client = clientFor({
+      maxResponseBytes: 10,
+      timeoutMs: 20,
+      fetchImpl: (_url: unknown, init: RequestInit) =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({
+              start: (controller) => {
+                init.signal?.addEventListener('abort', () => {
+                  controller.error(new Error('aborted'));
+                });
+              }
+            })
+          )
+        )
+    });
+    expect(await client.request({ path: '/x' })).toMatchObject({
+      error: { kind: 'timeout' }
+    });
+  });
+
+  it.each([-1, Number.NaN, Infinity, 1.5, '10', null])(
+    'rejects %s as a limit instead of ignoring it',
+    async (maxResponseBytes) => {
+      expect(
+        createTrembita({ endpoint: 'https://example.com', maxResponseBytes })
+      ).toEqual({ ok: false, error: { kind: 'invalid_max_response_bytes' } });
+
+      const fetchImpl = vi.fn();
+      const options = {
+        path: '/x',
+        maxResponseBytes
+      } as unknown as TrembitaFetchOptions;
+      expect(await clientFor({ fetchImpl }).request(options)).toEqual({
+        ok: false,
+        error: {
+          kind: 'invalid_request_options',
+          reason: 'invalid_max_response_bytes'
+        }
+      });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    }
+  );
+});
