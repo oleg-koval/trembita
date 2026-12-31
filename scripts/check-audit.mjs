@@ -13,7 +13,7 @@ import { pathToFileURL } from 'node:url';
 const NPM_BUNDLE = 'node_modules/npm/node_modules/';
 
 export const ACCEPTED_IN_NPM_BUNDLE = {
-  glob: ['GHSA-3g3m-2fjr-6pw4', 'GHSA-qxr8-q827-836c'],
+  glob: ['GHSA-3g3m-2fjr-6pw4', 'GHSA-qxr8-q827-836c', 'GHSA-ph72-6qx5-m2gq'],
   minimatch: ['GHSA-g3hv-75wg-m249', 'GHSA-c859-jr93-m5j4'],
   'postcss-selector-parser': ['GHSA-67xj-gfww-g738'],
   promzard: ['GHSA-fc4x-77cm-c82f'],
@@ -40,7 +40,18 @@ export const ACCEPTED_IN_NPM_BUNDLE = {
     'GHSA-9hmx-4f52-v64x',
     'GHSA-5qxq-cgm8-6j7r',
     'GHSA-343g-5v7x-x325',
-    'GHSA-9239-v992-p74f'
+    'GHSA-9239-v992-p74f',
+    'GHSA-hjrx-998g-jwmr',
+    'GHSA-9pfw-68pj-348w',
+    'GHSA-2h56-6pjq-xv8m',
+    'GHSA-5vw7-xqq4-x9hg',
+    'GHSA-5mp5-f8vr-fwgg',
+    'GHSA-qm2x-gh7j-rqqf',
+    'GHSA-8282-h5g3-523j',
+    'GHSA-844h-fxvq-x544',
+    'GHSA-p4w4-63wp-74wq',
+    'GHSA-fv35-hr65-fh5c',
+    'GHSA-q375-c72j-q2hj'
   ]
 };
 

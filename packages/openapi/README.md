@@ -11,8 +11,9 @@ as typed values, not thrown.
 npm install trembita @trembita/openapi
 ```
 
-**Status: fixes only.** No new features are planned; see the
-[main README](https://github.com/oleg-koval/trembita#readme).
+> **Deprecated.** Don't start new projects with this package. See
+> [Moving to ky](https://github.com/oleg-koval/trembita#moving-to-ky) for
+> replacements.
 
 Start with the [client example](#contract-boundary-client).
 

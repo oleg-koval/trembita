@@ -17,15 +17,66 @@ Have an OpenAPI document? [`@trembita/openapi`](#openapi-client) adds typed
 paths and lets you set the timeout, retries and response schema for each
 operation.
 
-> **Status: fixes only.** Trembita is maintained for the author's own use. Bugs
-> and security problems get fixed, but no new features are planned. For a
-> general purpose client, look at [`ky`](https://github.com/sindresorhus/ky)
-> first.
+> **Deprecated.** Don't start new projects with `trembita` or
+> `@trembita/openapi`. Use [`ky`](https://github.com/sindresorhus/ky) instead;
+> see [Moving to ky](#moving-to-ky). Published versions stay on npm and keep
+> working, but no new features are planned.
 
-[Install](#install) · [Example](#example) · [OpenAPI client](#openapi-client) ·
+[Moving to ky](#moving-to-ky) · [Install](#install) · [Example](#example) ·
+[OpenAPI client](#openapi-client) ·
 [When to use something else](#when-to-use-something-else) ·
 [Error handling](#error-handling) · [API reference](#api-reference) ·
 [Guides](#guides-and-examples) · [Migration from v1](#migration-from-v1x)
+
+## Moving to ky
+
+With ky 2, which needs Node 22 or later:
+
+```typescript
+import ky from 'ky';
+import { z } from 'zod'; // or any Standard Schema validator
+
+const Repository = z.object({ full_name: z.string() });
+
+const github = ky.create({
+  totalTimeout: 5_000, // the whole call, like timeoutMs
+  timeout: false, // otherwise ky also stops each attempt after 10 seconds
+  retry: 0 // trembita only retried when asked; ky retries by default
+});
+
+const repo = await github
+  .get('https://api.github.com/repos/nodejs/node')
+  .json(Repository);
+```
+
+On older Node versions, use ky 1, which has no `totalTimeout` and ignores a
+schema passed to `.json()`:
+
+```typescript
+const body = await ky
+  .get('https://api.github.com/repos/nodejs/node', { timeout: 5_000, retry: 0 })
+  .json();
+const repo = Repository.parse(body);
+```
+
+Its `timeout` applies to each attempt and doesn't cover reading the body.
+
+What changes for your code:
+
+- **Failures are thrown.** Replace `if (!result.ok)` with `try`/`catch` and
+  check for `HTTPError`, `TimeoutError`, `NetworkError` or
+  `SchemaValidationError`. ky 1 only exports the first two.
+- **Any 2xx status is a success, and everything else throws.** To accept another
+  status, as `expectedCodes: [404]` did, pass
+  `throwHttpErrors: (status) => status !== 404`. To accept only some 2xx
+  statuses, check `response.status` yourself.
+- **Retries are on by default** for methods such as `GET`, `PUT` and `DELETE`.
+  When you turn them on, ky also follows the `Retry-After` header.
+- **There is no circuit breaker.** Add one separately if you need it.
+
+For `@trembita/openapi`, keep the types that `openapi-typescript` generates and
+use [`openapi-fetch`](https://openapi-ts.dev/openapi-fetch/), which reads the
+same `paths` type.
 
 ## Install
 
